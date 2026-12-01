@@ -1,0 +1,244 @@
+"""Разбор запроса без LLM: регулярки и ключевые слова (L-02, L-11). ВЛАДЕЛЕЦ: lead.
+
+Используется как резервный парсер и для «денежных» фраз (да/нет), которые LLM не доверяем.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from agent.intents import (
+    AMOUNT_RE,
+    Intent,
+    IntentType,
+    normalize_amount,
+    normalize_period,
+)
+
+# ---------- Контрагент ----------
+
+_LEGAL_FORMS = {"ооо", "оао", "зао", "уп", "ип", "оо", "чуп", "пао", "ао"}
+_WORD_RE = re.compile(r"[a-zа-яё0-9\-]+", re.IGNORECASE)
+GENERIC_COUNTERPARTIES = {
+    "поставщику", "поставщика", "поставщик", "контрагенту", "контрагента", "контрагент",
+    "получателю", "получателя", "получатель", "кому-нибудь", "кому-то", "кому", "кому-либо",
+    "партнёру", "партнеру", "клиенту",
+}  # fmt: skip
+
+
+def _norm(text: str) -> str:
+    return text.lower().replace("ё", "е")
+
+
+def _core_words(name: str) -> list[str]:
+    """«ООО «Гамма»» → ['гамма'] (без правовой формы и кавычек)."""
+    words = _WORD_RE.findall(_norm(name))
+    return [w for w in words if w not in _LEGAL_FORMS]
+
+
+def _common_prefix(a: str, b: str) -> int:
+    n = 0
+    for x, y in zip(a, b, strict=False):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def _word_matches(word: str, core: str) -> bool:
+    """Слово из фразы подходит к основе имени с учётом падежа."""
+    if abs(len(word) - len(core)) > 3:
+        return False
+    return _common_prefix(word, core) >= max(3, len(core) - 2)
+
+
+def match_counterparty(text: str | None, names: Sequence[str]) -> str | None:
+    """Сопоставить кусок текста с каноническим именем контрагента («Гамме» → «ООО Гамма»)."""
+    if not text:
+        return None
+    words = _WORD_RE.findall(_norm(text))
+    for name in names:
+        core = _core_words(name)
+        if not core:
+            continue
+        size = len(core)
+        for i in range(len(words) - size + 1):
+            if all(_word_matches(words[i + j], core[j]) for j in range(size)):
+                return name
+    return None
+
+
+def resolve_counterparty_text(text: str | None, names: Sequence[str]) -> str | None:
+    """Каноническое имя из справочника, иначе текст как есть; обобщённые слова → None."""
+    if not text or not text.strip():
+        return None
+    matched = match_counterparty(text, names)
+    if matched:
+        return matched
+    cleaned = text.strip()
+    if _norm(cleaned) in GENERIC_COUNTERPARTIES:
+        return None
+    return cleaned
+
+
+# ---------- Подтверждение ----------
+
+_YES_WORDS = {
+    "да", "подтверждаю", "подтвердить", "подтверди", "ок", "окей", "ok", "отправляй", "отправь", "давай",
+    "конечно", "верно", "угу", "ага", "согласен", "согласна",
+}  # fmt: skip
+_NO_WORDS = {"нет", "отмена", "отмени", "отменить", "не", "стоп", "отбой", "надо", "нужно", "отправляй", "отправь"}
+_NO_TRIGGERS = {"нет", "отмена", "отмени", "отменить", "не", "стоп", "отбой"}
+
+
+def _confirmation(message: str) -> IntentType | None:
+    words = _WORD_RE.findall(_norm(message))
+    if not words or len(words) > 4:
+        return None
+    allowed = _YES_WORDS | _NO_WORDS
+    if not all(w in allowed for w in words):
+        return None
+    if any(w in _NO_TRIGGERS for w in words):
+        return IntentType.CONFIRM_NO
+    if any(w in _YES_WORDS for w in words):
+        return IntentType.CONFIRM_YES
+    return None
+
+
+# ---------- Ключевые слова намерений ----------
+
+_EXPLAIN_RE = re.compile(r"почему|объясни|как ты решил|на каком основании|зачем ты")
+_FORECAST_RE = re.compile(r"хватит|до конца месяца|прогноз|в минус")
+_BALANCE_RE = re.compile(r"сколько у меня денег|остат(?:ок|ки|ка)|баланс|сколько на счет")
+_REPEAT_RE = re.compile(r"повтор|еще раз такой же|ещё раз такой же")
+_NEW_VERB_RE = re.compile(
+    r"\b(?:переведи|перевести|переведите|оплати|оплатить|скинь|отправь|заплати|заплатить|"
+    r"создать|создай|создайте|хочу создать)\b"
+)
+_FIND_RE = re.compile(r"найди|найти|покажи|когда я платил|последн\w+ платеж")
+
+# Слова, которые убираем при выделении «остатка» (имени контрагента).
+_VERB_RE = re.compile(
+    r"\b(?:найди|найти|покажи|повтори|повторить|переведи|перевести|оплати|оплатить|скинь|отправь|заплати|"
+    r"заплатить|создать|создай|хочу|когда|я|платил)\b",
+    re.IGNORECASE,
+)
+_STOPWORDS = {
+    "мой", "моя", "мою", "мне", "мои", "последний", "последнюю", "последнего", "платёж", "платеж", "платежа",
+    "платежу", "платежи", "денег", "деньги", "пожалуйста", "такой", "же", "ещё", "еще", "раз", "на", "в", "по",
+    "для", "от", "с", "со", "то", "ли", "-",
+} | GENERIC_COUNTERPARTIES  # fmt: skip
+
+_MONTHS_RE = (
+    r"(?:январ[ьяе]|феврал[ьяе]|март[ае]?|апрел[ьяе]|ма[йяе]|июн[ьяе]|июл[ьяе]|август[ае]?|"
+    r"сентябр[ьяе]|октябр[ьяе]|ноябр[ьяе]|декабр[ьяе])"
+)
+_DATE = r"\d{1,2}\.\d{1,2}(?:\.\d{2,4})?"
+_PERIOD_RE = re.compile(
+    rf"(?:с\s+{_DATE}\s+по\s+{_DATE})"
+    r"|(?:(?:за|в)\s+(?:прошлом|этом|текущем)\s+месяце)"
+    r"|(?:за\s+(?:последнюю\s+)?неделю)"
+    rf"|(?:(?:за|в)\s+{_MONTHS_RE})"
+    rf"|(?:(?:за|с|после)\s+{_DATE})"
+    r"|\b(?:вчера|сегодня)\b",
+    re.IGNORECASE,
+)
+_PURPOSE_RE = re.compile(r"\bза\s+(?P<what>[^,.;!?]+)", re.IGNORECASE)
+_WORD_NUM_RE = re.compile(
+    r"(?:(?:ноль|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|двадцать|тридцать|сорок|"
+    r"пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто|сто|двести|триста|четыреста|пятьсот|шестьсот|"
+    r"семьсот|восемьсот|девятьсот|тысяч[аи]?)(?:\s+|\b))+",
+    re.IGNORECASE,
+)
+
+
+def _extract_period(message: str) -> tuple[str | None, str | None]:
+    """Найти фразу периода, которая действительно превращается в даты. Возвращает (текст, остаток сообщения)."""
+    for m in _PERIOD_RE.finditer(_norm(message)):
+        text = message[m.start() : m.end()]
+        if normalize_period(text)[0] is not None:
+            return text, message[: m.start()] + " " + message[m.end() :]
+    return None, None
+
+
+def _extract_amount(message: str) -> tuple[str | None, str | None]:
+    """Вернуть (amount_text, сообщение без суммы)."""
+    m = AMOUNT_RE.search(message)
+    if m:
+        return m.group(0).strip(), message[: m.start()] + " " + message[m.end() :]
+    w = _WORD_NUM_RE.search(message)
+    if w and normalize_amount(w.group(0)) is not None:
+        return w.group(0).strip(), message[: w.start()] + " " + message[w.end() :]
+    return None, None
+
+
+def _leftover_counterparty(rest: str) -> str | None:
+    rest = _VERB_RE.sub(" ", rest)
+    words = [w for w in _WORD_RE.findall(rest) if w.lower().replace("ё", "е") not in {_norm(s) for s in _STOPWORDS}]
+    # сохраняем исходный регистр; союзы внутри имени («Рогам и копытам») остаются
+    return " ".join(words) or None
+
+
+def _detect_type(low: str) -> IntentType | None:
+    if _EXPLAIN_RE.search(low):
+        return IntentType.EXPLAIN
+    if _FORECAST_RE.search(low):
+        return IntentType.FORECAST
+    if _BALANCE_RE.search(low):
+        return IntentType.BALANCE
+    if _REPEAT_RE.search(low):
+        return IntentType.REPEAT_PAYMENT
+    if _NEW_VERB_RE.search(low):
+        return IntentType.NEW_PAYMENT
+    if _FIND_RE.search(low):
+        return IntentType.FIND_PAYMENT
+    return None
+
+
+_PAYMENT_TYPES = {IntentType.FIND_PAYMENT, IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT}
+
+
+def parse_rules(message: str, *, counterparties: Sequence[str] = (), pending_draft: bool = False) -> Intent | None:
+    """Разобрать фразу правилами. None — если правила не уверены."""
+    confirm = _confirmation(message)
+    if confirm is not None:
+        # «да/нет» значимы только при готовом черновике; иначе это просто непонятная фраза
+        return Intent(type=confirm) if pending_draft else Intent(type=IntentType.UNKNOWN)
+
+    intent_type = _detect_type(_norm(message))
+    if intent_type is None:
+        return None
+    if intent_type not in _PAYMENT_TYPES:
+        return Intent(type=intent_type)
+
+    period_text, rest = _extract_period(message)
+    rest = rest if rest is not None else message
+    period_from, period_to = normalize_period(period_text)
+
+    amount_text, rest2 = _extract_amount(rest)
+    rest = rest2 if rest2 is not None else rest
+    amount = normalize_amount(amount_text)
+
+    counterparty = match_counterparty(message, counterparties)
+
+    purpose = None
+    pm = _PURPOSE_RE.search(rest)
+    if pm:
+        purpose = pm.group(0).strip()
+        rest = rest[: pm.start()] + " " + rest[pm.end() :]
+
+    if counterparty is None:
+        counterparty = resolve_counterparty_text(_leftover_counterparty(rest), counterparties)
+
+    return Intent(
+        type=intent_type,
+        counterparty=counterparty,
+        amount=amount,
+        amount_text=amount_text,
+        purpose=purpose,
+        period_from=period_from,
+        period_to=period_to,
+        period_text=period_text,
+        source="rules",
+    )

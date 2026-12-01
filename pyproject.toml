@@ -24,4 +24,7 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["scenario: приёмочный демо-сценарий (docs/demo-scenarios.md)"]
+markers = [
+    "scenario: приёмочный демо-сценарий (docs/demo-scenarios.md)",
+    "llm: тест с живой локальной LLM (Ollama), пропускается без неё",
+]
