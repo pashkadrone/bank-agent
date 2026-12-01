@@ -15,6 +15,7 @@
   llm         скачать локальную модель в Ollama
   whisper     скачать модель распознавания речи (голосовой ввод), один раз
   reset-log   очистить logs/audit.jsonl
+  demo-check  предполётная проверка демо: прогон S1–S14 по HTTP (сначала запусти dev --real в другом окне)
 
   --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
   --lan       открыть интерфейс для сети по https (заходить на https://<IP этого компьютера>:5173, предупреждение
@@ -177,6 +178,8 @@ def main() -> None:
 
         print("Загружаю модель Whisper (при первом запуске скачивается)…", flush=True)
         print(f"✓ Модель Whisper {speech.preload()} готова")
+    elif cmd == "demo-check":
+        sys.exit(subprocess.call([sys.executable, "scripts/demo_check.py"], cwd=ROOT))
     elif cmd == "reset-log":
         (ROOT / "logs" / "audit.jsonl").unlink(missing_ok=True)
         print("Журнал очищен.")
