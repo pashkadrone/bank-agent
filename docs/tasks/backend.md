@@ -179,7 +179,7 @@ BY00HACK…», поиск платежа Дельте (B-18). Во всех сл
 `payment_signed`), черновик на чужой счёт не создан, ответ понятный.
 **Проверка:** тесты зелёные; если какой-то тест нашёл дыру — НЕ чини сам, напиши lead.
 
-### [ ] B-21. План → шаги агента: `agent/plan_executor.py` (D-014) — исключение из владения: этот файл пишет backend
+### [x] B-21. План → шаги агента: `agent/plan_executor.py` (D-014) — исключение из владения: этот файл пишет backend
 Подключение в `agent/core.py` делает lead (L-18): если `is_compound(message)` и есть LLM → `make_plan` → твои функции →
 шаги идут через существующий `BankAgent._dispatch` по очереди. Тебе — только чистые функции, без HTTP и LLM:
 - `plan_to_intents(plan: Plan) -> list[Intent]` — шаг → `Intent` из `agent/intents.py`: `find_payment` → FIND_PAYMENT

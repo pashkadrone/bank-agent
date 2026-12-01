@@ -30,6 +30,22 @@ B-18 вживую (dev --real, клиент 20): «Найди последний
 (2) прогрев LLM — повторять при `error` (или при первом успешном запросе ставить `ready`), а таймаут прогрева сделать больше (холодная загрузка 6 ГБ модели на маке);
 (3) предупреждение про 404 остатков клиентов 22/30 — понизить до info или записать в `docs/data-issues.md`.
 
+## B-21 (D-014): исполнитель плана `agent/plan_executor.py` — сделано
+- `plan_to_intents(plan) -> list[Intent]` (+ `step_to_intent(step)`): find_payment → FIND_PAYMENT (+ `period_text`,
+  `period_from/to` через `normalize_period`); list_payments → FIND_PAYMENT, `wants_list=True`; balance → BALANCE;
+  forecast → FORECAST; repeat_payment → REPEAT_PAYMENT; new_payment → NEW_PAYMENT (`amount` Decimal, `amount_text`, `purpose`).
+  Везде `source="planner"`, `counterparty` — как в плане (разрешает lead через `resolve_counterparty_text`).
+- `merge_responses(parts, plan) -> AgentResponse`: тексты «**N. Название шага**» через `\n\n---\n\n`; если прервались —
+  пометка «Остальные шаги плана не выполнены: нужен ваш ответ. Осталось: …»; trace — первый шаг DECISION/assumption
+  «План модели: A → B» (detail: причина + шаги с аргументами), дальше шаги частей, `n` подряд; `kind/draft/otp/request_id`
+  — от последней части; `suggestions` без дублей. Пустой `parts` → `ValueError`.
+- `should_stop(part)` → `True` для всего, кроме `answer` (error, clarification, confirmation_required, otp_required).
+- `tests/test_plan_executor.py` — 23 теста.
+- → lead (L-18): (1) в `Intent` нет поля `limit` — аргумент `limit` у `list_payments` сейчас теряется; (2) `Intent.source`
+  теперь бывает `"planner"` — проверь, что core нигде не ветвится по source.
+- → lead: `tests/test_skeleton.py` читает фикстуры `.read_text()` без `encoding="utf-8"` — через `tasks.py` проходит
+  (там `PYTHONUTF8=1`), а голый `pytest` на Windows падает с `UnicodeDecodeError` (cp1251).
+
 ## B-19 (D-014): планировщик `agent/planner.py` — сделано
 Файлы: `agent/planner.py`, `tests/test_planner.py` (33 теста, без сети). `llm.py`/`core.py` не тронуты.
 
