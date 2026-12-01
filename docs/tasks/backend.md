@@ -110,7 +110,7 @@ http_method, path, http_status, duration_ms)` через `contracts.audit.write_
 **Проверка:** тест: otp → sign с `demo_code` → «Принят банком»; неверный код → 422 и attempts_left уменьшается; 3 неверных → даже верный не проходит;
 повторный otp → старый код не работает; документ в статусе «Черновик» → 409; в `logs/audit.jsonl` нет кода; старые тесты подписи с `000000` зелёные.
 
-### [ ] B-13. Проверка на Windows — СНАЧАЛА ЭТО
+### [x] B-13. Проверка на Windows — СНАЧАЛА ЭТО
 **Сделать (на своём Windows-ноутбуке, свежий `git pull origin main`):** `uv run tasks.py setup`, `uv run tasks.py check`,
 `uv run tasks.py dev` (в браузере http://localhost:5173), `uv run tasks.py whisper`, затем распознавание:
 `curl -F file=@<любая запись голоса .webm/.wav/.m4a> http://localhost:8001/api/transcribe`. Затем LLM с мака лидера:
