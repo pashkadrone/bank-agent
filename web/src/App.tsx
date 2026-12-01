@@ -1,10 +1,10 @@
-// Каркас мобильного приложения «СберБизнес» с AI-помощником (F-01, F-02).
+// Каркас мобильного приложения «СберБизнес» с AI-помощником (F-01, F-02, F-03).
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import { PhoneFrame } from './components/PhoneFrame'
 import { TabBar, type TabId } from './components/TabBar'
+import { useAssistantChat } from './hooks/useAssistantChat'
 import { AssistantScreen } from './screens/AssistantScreen'
-import { CreateScreen } from './screens/CreateScreen'
 import { DocumentsScreen } from './screens/DocumentsScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { InfoScreen } from './screens/InfoScreen'
@@ -19,6 +19,7 @@ export default function App() {
   const [screen, setScreen] = useState<ScreenId>('home')
   const [clients, setClients] = useState<ClientInfo[]>([])
   const [clientId, setClientId] = useState<number>(DEFAULT_CLIENT_ID)
+  const chat = useAssistantChat(clientId)
 
   useEffect(() => {
     let cancelled = false
@@ -48,6 +49,15 @@ export default function App() {
     setScreen('assistant')
   }
 
+  function handleSelectTab(tab: TabId) {
+    if (tab === 'create') {
+      setScreen('assistant')
+      chat.send('Хочу создать платёж')
+      return
+    }
+    setScreen(tab)
+  }
+
   function renderScreen() {
     switch (screen) {
       case 'home':
@@ -62,21 +72,20 @@ export default function App() {
         )
       case 'documents':
         return <DocumentsScreen />
-      case 'create':
-        return <CreateScreen onOpenAssistant={openAssistant} />
       case 'products':
         return <ProductsScreen />
       case 'info':
         return <InfoScreen />
+      case 'create':
       case 'assistant':
-        return <AssistantScreen clientId={clientId} onBack={() => setScreen('home')} />
+        return <AssistantScreen chat={chat} onBack={() => setScreen('home')} />
     }
   }
 
   return (
     <PhoneFrame>
       <main className="phone-content">{renderScreen()}</main>
-      <TabBar active={screen === 'assistant' ? null : screen} onSelect={setScreen} />
+      <TabBar active={screen === 'assistant' ? null : screen} onSelect={handleSelectTab} />
     </PhoneFrame>
   )
 }
