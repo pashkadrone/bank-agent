@@ -138,3 +138,27 @@ def test_explain_does_not_overwrite_last_scenario(agent):
     first = agent.explain("a")
     second = agent.handle("a", C20, "Почему ты так решил?")
     assert first.text == second.text and "Какие данные получил" in first.text
+
+
+def test_suggestion_buttons_make_sense(tmp_path, monkeypatch):
+    """Кнопки, которые агент сам предлагает, должны работать (а не «не нашёл получателя «последние»»)."""
+    from fastapi.testclient import TestClient
+
+    import mock_bank.app as mb
+    from agent.bank_client import BankClient
+    from agent.core import BankAgent
+    from contracts.agent import ResponseKind
+
+    monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "a.jsonl"))
+    mb.reset_state()
+    http = TestClient(mb.app)
+    a = BankAgent(bank_factory=lambda c, s: BankClient(c, session_id=s, http=http), llm=None)
+    listing = a.handle("s", 2000000020, "Покажи последние платежи")
+    assert listing.kind == ResponseKind.ANSWER and "18.11.2026" in listing.text and "/documents" in listing.text
+    assert "не нашёл" not in listing.text.lower()
+    assert a.handle("s2", 2000000020, "Повтори этот платёж").kind == ResponseKind.CLARIFICATION  # без поиска — спросит
+    a.handle("s3", 2000000020, "Найди последний платёж Бете")
+    again = a.handle("s3", 2000000020, "Повтори этот платёж")
+    assert again.kind == ResponseKind.CONFIRMATION_REQUIRED and again.draft.recipient_name == "ООО Бета"
+    first_button = listing.suggestions[0]
+    assert a.handle("s4", 2000000020, first_button).kind == ResponseKind.CONFIRMATION_REQUIRED

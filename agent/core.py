@@ -75,6 +75,9 @@ OTP_RESEND_RE = re.compile(
 )
 
 
+LIST_RE = re.compile(r"(платежи|платежей|операции|операций|список|историю)")
+
+
 def otp_enabled() -> bool:
     """D-011: шаг SMS-кода включается флагом OTP_ENABLED=1 (.env)."""
     return os.environ.get("OTP_ENABLED") == "1"
@@ -732,6 +735,8 @@ class BankAgent:
         intent = parse_intent(
             message, counterparties=ctx.names, pending_draft=state.pending_draft is not None, llm=self._llm
         )
+        if intent.type == IntentType.FIND_PAYMENT and not intent.counterparty and LIST_RE.search(plain):
+            intent = intent.model_copy(update={"wants_list": True})
         if intent.type == IntentType.REPEAT_PAYMENT and not intent.counterparty and "этот" in plain:
             if last is not None and last.counterparty:  # «Повтори этот платёж» после поиска
                 intent = intent.model_copy(update={"counterparty": last.counterparty})
@@ -835,6 +840,32 @@ class BankAgent:
 
     # ---------- Поиск платежа ----------
 
+    def _list_payments(self, ctx: Context, intent: Intent, trace: Trace, limit: int = 5) -> AgentResponse:
+        """«Покажи последние платежи»: N последних документов с источником."""
+        if ctx.docs_error is not None:
+            raise ctx.docs_error
+        docs = [d for d in ctx.documents if self._in_period(d, intent)]
+        trace.add(StepKind.API_CALL, "Получил историю платежей", f"получено {len(docs)} документов", call=ctx.docs_call)
+        if not docs:
+            trace.add(StepKind.DECISION, "Платежей нет", "показывать нечего", Basis.GAP)
+            return AgentResponse(kind=ResponseKind.ANSWER, text="Платежей пока нет.",
+                                 suggestions=["Сколько у меня денег?"])  # fmt: skip
+        latest = sorted(docs, key=lambda d: (_doc_date(d), d.id), reverse=True)[:limit]
+        lines = [
+            f"- **{d.attr(Attr.DOC_DATE)}** — {d.attr(Attr.CONTRAGENT) or 'получатель не указан'} — "
+            f"**{format_money(_doc_amount(d), _doc_currency(d))}** — «{d.attr(Attr.PURPOSE) or ''}» ({d.status.name})"
+            for d in latest
+        ]
+        trace.add(StepKind.DECISION, f"Показал {len(latest)} последних из {len(docs)}", "по дате, новые сначала",
+                  data={"ids": [d.id for d in latest]})  # fmt: skip
+        source = ctx.docs_call.source if ctx.docs_call else "GET /documents"
+        text = (
+            f"Последние платежи ({len(latest)} из {len(docs)}):\n\n" + "\n".join(lines) + f"\n\n_Источник: {source}._"
+        )
+        top = latest[0].attr(Attr.CONTRAGENT)
+        suggestions = [f"Повтори последний платёж {top}"] if top else []
+        return AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=[*suggestions, "Почему ты так решил?"])
+
     def _find_payment(
         self, state: SessionState, bank: BankClient, ctx: Context, intent: Intent, trace: Trace
     ) -> AgentResponse:
@@ -844,6 +875,8 @@ class BankAgent:
             parts.append(f"период — {period}")
         trace.add(StepKind.INTENT, "Понял запрос: найти платёж", "; ".join(parts), Basis.USER)
 
+        if not intent.counterparty and intent.wants_list:
+            return self._list_payments(ctx, intent, trace)
         if not intent.counterparty:
             return self._ask_counterparty(state, ctx, intent, trace)
 

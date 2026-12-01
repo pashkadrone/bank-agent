@@ -9,7 +9,7 @@
 
 ---
 
-### [ ] L-00. Окружение и локальная LLM (Ч0–Ч1)
+### [x] L-00. Окружение и локальная LLM (Ч0–Ч1)
 **Сделать:**
 - Установить Ollama, `uv run tasks.py llm` (скачать `qwen2.5:7b-instruct`). Клиент LLM читает `LLM_BASE_URL`/`LLM_MODEL` из окружения (D-009).
 - Чтобы ребята на Windows могли пользоваться твоей моделью: `OLLAMA_HOST=0.0.0.0 ollama serve`, сказать им IP мака. Если ноутбук слабый (< 16 ГБ ОЗУ) — `qwen2.5:3b-instruct`, записать в decisions.
@@ -32,7 +32,7 @@
 - `tests/test_bank_client.py`: с запущенным через `TestClient` mock-банком — успешный `get_client`, 404 → `BankError` с русским текстом.
 - После теста в `logs/audit.jsonl` есть строки `api_call` с `request_id` и `duration_ms`.
 
-### [ ] L-02. Распознавание намерения `agent/llm.py` + `agent/intents.py` (Ч3–Ч5)
+### [x] L-02. Распознавание намерения `agent/llm.py` + `agent/intents.py` (Ч3–Ч5)
 **Сделать:**
 - `Intent`-модель (pydantic): `type` ∈ {`find_payment`, `repeat_payment`, `new_payment`, `forecast`, `balance`, `explain`,
   `confirm_yes`, `confirm_no`, `unknown`}; поля `counterparty: str|None`, `amount: str|None`, `period_from/to: date|None`, `account: str|None`.
@@ -121,7 +121,7 @@
 
 **Проверка:** «Почему ты так решил?» после S1, S2, S5, S8, S10 — ответ ссылается на конкретные эндпоинты и цифры и не противоречит основному ответу. Тест на каждый.
 
-### [ ] L-11. Запасной парсер без LLM (Ч35–Ч37)
+### [x] L-11. Запасной парсер без LLM (Ч35–Ч37)
 **Сделать:** `agent/rules.py` — регулярки и ключевые слова для всех intent из demo-scenarios. Если Ollama недоступна или отвечает > 8 с → автоматически rules (шаг в trace: «LLM недоступна, использован резервный разбор»).
 
 **Проверка:** выключить Ollama → все сценарии S1–S13 проходят.

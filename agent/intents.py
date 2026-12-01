@@ -38,6 +38,7 @@ class Intent(BaseModel):
     period_to: date | None = None
     period_text: str | None = None
     source: str = "rules"  # "rules" | "llm" — для trace
+    wants_list: bool = False  # «покажи последние платежи» — список, а не один платёж
 
 
 # ---------- «Сегодня» для демо ----------

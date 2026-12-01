@@ -79,6 +79,9 @@ def resolve_counterparty_text(text: str | None, names: Sequence[str]) -> str | N
     cleaned = text.strip()
     if _norm(cleaned) in GENERIC_COUNTERPARTIES:
         return None
+    stop = {_norm(s) for s in _STOPWORDS}
+    if all(_norm(w) in stop for w in _WORD_RE.findall(cleaned)):  # «этот», «последние» — не получатель
+        return None
     return cleaned
 
 
@@ -128,6 +131,8 @@ _STOPWORDS = {
     "мой", "моя", "мою", "мне", "мои", "последний", "последнюю", "последнего", "платёж", "платеж", "платежа",
     "платежу", "платежи", "денег", "деньги", "пожалуйста", "такой", "же", "ещё", "еще", "раз", "на", "в", "по",
     "для", "от", "с", "со", "то", "ли", "-",
+    "этот", "эту", "это", "этого", "этому", "тот", "его", "её", "ее", "последние", "последних", "все", "всё",
+    "платежей", "операции", "операций", "список", "недавние", "крайний", "крайние",
 } | GENERIC_COUNTERPARTIES  # fmt: skip
 
 _MONTHS_RE = (
