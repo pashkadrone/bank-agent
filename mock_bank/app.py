@@ -390,6 +390,33 @@ def get_documents(
     return docs[offset : offset + limit]
 
 
+# ---------- B-14: плановые платежи (D-012, наше расширение API) ----------
+
+SCHEDULED: dict[str, list[dict]] = _load("scheduled_payments.json")  # синтетика; не мутируется
+
+
+@app.get("/api/v1/clients/{client_id}/scheduled-payments")
+def get_scheduled_payments(client_id: int, request: Request, dateFrom: str | None = None, dateTo: str | None = None):
+    """Запланированные платежи клиента (D-012): фильтр по due_date включительно, сортировка по дате, затем id."""
+    denied = check_client_access(request, client_id)
+    if denied:
+        return denied
+    try:
+        date_from = parse_query_date(dateFrom, "dateFrom")
+        date_to = parse_query_date(dateTo, "dateTo")
+    except ValueError as e:
+        return api_error(request, 400, "Bad Request", str(e))
+    if date_from and date_to and date_from > date_to:
+        return api_error(request, 400, "Bad Request", "Дата dateFrom не может быть позже dateTo")
+    result = []
+    for rec in SCHEDULED.get(str(client_id), []):
+        due = date.fromisoformat(rec["due_date"])
+        if (date_from and due < date_from) or (date_to and due > date_to):
+            continue
+        result.append(copy.deepcopy(rec))  # копия: вызывающий не должен менять фикстуры
+    return sorted(result, key=lambda r: (r["due_date"], r["id"]))
+
+
 def today() -> date:
     """«Сегодня» для демо: DEMO_TODAY из окружения (YYYY-MM-DD), по умолчанию 2026-11-24 (D-008)."""
     try:

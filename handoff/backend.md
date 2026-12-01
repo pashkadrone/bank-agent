@@ -5,10 +5,10 @@
 
 ## Сейчас
 - **Ветка:** `backend`
-- **Последняя завершённая задача:** B-12
+- **Последняя завершённая задача:** B-14 (до неё B-13, B-12)
 - **В работе:** —
 - **Следующая задача:** см. docs/tasks/backend.md (первая без [x])
-- **`uv run tasks.py check`:** зелёный (294 passed)
+- **`uv run tasks.py check`:** зелёный (359 passed)
 
 ## B-13. Проверка на Windows (Windows 11, Wi-Fi 10.65.158.73, свежий main от 01.12)
 | Команда | Работает | Время / результат |
@@ -34,6 +34,7 @@
   обход: `UV_PYTHON_INSTALL_DIR=D:\…\.uv-python`. В обычном PowerShell не воспроизводится.
 
 ## Что сделано в последней сессии
+- B-14 (D-012): `data/fixtures/scheduled_payments.json` (клиент 20 — SP-001 Альфа 2 500,00 28.11, SP-002 ФСЗН 1 840,30 30.11, SP-003 ИМНС 3 200,00 15.12 (декабрь, не учитывается); 32 — SP-004 аренда 3 100,00 27.11; 33 — SP-005 налог 4 380,00 26.11). Эндпоинт `GET /api/v1/clients/{id}/scheduled-payments?dateFrom&dateTo` в `mock_bank/app.py` (доступ как у документов, даты включительно, сортировка due_date+id, копии записей). `agent/forecast.py`: `forecast(balances, documents, today, scheduled=None)`, поля `known_outflow`, `scheduled`; окно `today < due_date <= конец месяца`; прошлые платежи тем же получателям (УНП, иначе название) исключены из среднего; без прочей истории вывод по известным списаниям (avg=None). Тесты: `tests/test_mock_bank_scheduled.py` (8), дополнения в `tests/test_forecast.py` (7). `build_fixtures.py` файл не трогает (пишет только 4 других).
 - B-12 (D-011): `POST /api/v1/clients/{id}/documents/{docId}/otp` в `mock_bank/app.py`; хранилище `OTP_CODES`, `OTP_TTL_SECONDS=120`;
   `/sign` сверяет код через `secrets.compare_digest`; код сгорает только после успешной подписи (при «недостаточно средств» остаётся);
   `reset_state()` чистит коды; код не попадает в аудит. Исправлено по ревью: истёкший/исчерпанный код не удаляется (иначе документ снова принимал `000000`), а остаётся мёртвым; оживляет только новый `/otp`. Тесты: `tests/test_mock_bank_otp.py` (18), README обновлён.
@@ -77,6 +78,7 @@
   `/sign` с `signType="OTP_SMS"`, `signature=<код>`: 422 «Неверный код подтверждения, осталось N попыток» (N: 2/1/0; склонение
   попытка/попытки/попыток) и 422 «Код истёк, запросите новый» (срок вышел или попытки кончились; после 3-й неверной даже верный код даёт «истёк»).
   Различать по тексту `message`. Если код не запрашивали — работает `000000`; если запрашивали — `000000` уже не подходит.
+- lead → **L-15, B-14 готов.** (1) `GET /api/v1/clients/{id}/scheduled-payments?dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD` → список записей D-012 (dict), нет — `[]`. Передавай на вход `forecast(balances, documents, today, scheduled=<список dict>)`: нужны `dateFrom=today+1`, `dateTo=конец месяца` (лишнее функция отфильтрует сама). (2) Новые поля `ForecastResult`: `known_outflow: Decimal`, `scheduled: list[dict]` (что учтено). (3) **`forecast_scenario._verdict_text`:** `assert r.avg_daily_outflow is not None and r.expected_outflow is not None` упадёт для клиента 33: там `verdict=enough` при `avg_daily_outflow=None` (нет истории прочих платежей; `expected_outflow` = известные списания, `projected_end_balance` задан). Нужна ветка текста «на известные списания X хватит, другие расходы оценить не по чему» (gap «нет истории прочих платежей…»). (4) Без `scheduled` поведение прежнее. Клиент 20 на 24.11: известные 4 340,30, expected 12 490,70, остаток 32 289,30; клиент 32: not_enough (-45 209,17).
 
 ## Найденные баги (для frontend: фраза, клиент, что ожидал, что увидел)
 -
@@ -96,3 +98,4 @@
 | — | B-09 | agent/forecast.py: прогноз на конец месяца; клиент 20 enough, 32 not_enough, 33/24 unknown; тесты test_forecast.py; 104 passed |
 | — | B-10 | README с таблицей кодов, tests/test_mock_bank_codes.py (39 тестов); 143 passed |
 | — | B-12 | SMS-код (D-011): эндпоинт /otp, сверка в /sign, попытки/срок, код не в аудите; tests/test_mock_bank_otp.py; 294 passed |
+| — | B-14 | Плановые платежи (D-012): фикстура, эндпоинт, forecast(scheduled=…), known_outflow/scheduled; 359 passed |

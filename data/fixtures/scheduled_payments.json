@@ -1,0 +1,63 @@
+{
+  "2000000020": [
+    {
+      "id": "SP-001",
+      "counterparty": "ООО Альфа",
+      "unp": "200000101",
+      "amount": "2500.00",
+      "currency": "BYN",
+      "due_date": "2026-11-28",
+      "purpose": "Аренда офиса за декабрь",
+      "recurrence": "monthly",
+      "source": "synthetic"
+    },
+    {
+      "id": "SP-002",
+      "counterparty": "ФСЗН",
+      "unp": "100000007",
+      "amount": "1840.30",
+      "currency": "BYN",
+      "due_date": "2026-11-30",
+      "purpose": "Взносы в ФСЗН за ноябрь",
+      "recurrence": "monthly",
+      "source": "synthetic"
+    },
+    {
+      "id": "SP-003",
+      "counterparty": "ИМНС по Центральному району",
+      "unp": "100000012",
+      "amount": "3200.00",
+      "currency": "BYN",
+      "due_date": "2026-12-15",
+      "purpose": "Налог за ноябрь (срок в декабре)",
+      "recurrence": "once",
+      "source": "synthetic"
+    }
+  ],
+  "2000000032": [
+    {
+      "id": "SP-004",
+      "counterparty": "ООО Аренда-Центр",
+      "unp": "200000150",
+      "amount": "3100.00",
+      "currency": "BYN",
+      "due_date": "2026-11-27",
+      "purpose": "Аренда помещения за декабрь",
+      "recurrence": "monthly",
+      "source": "synthetic"
+    }
+  ],
+  "2000000033": [
+    {
+      "id": "SP-005",
+      "counterparty": "ИМНС по Советскому району",
+      "unp": "100000021",
+      "amount": "4380.00",
+      "currency": "BYN",
+      "due_date": "2026-11-26",
+      "purpose": "Налог на прибыль за III квартал",
+      "recurrence": "once",
+      "source": "synthetic"
+    }
+  ]
+}
