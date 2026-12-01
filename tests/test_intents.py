@@ -162,7 +162,7 @@ def _ollama_has_model(model: str) -> bool:
             names = [m["name"] for m in json.load(resp).get("models", [])]
     except Exception:  # noqa: BLE001
         return False
-    return model in names
+    return model in names or f"{model}:latest" in names
 
 
 @pytest.mark.llm
@@ -190,3 +190,10 @@ def test_llm_16_phrases(monkeypatch: pytest.MonkeyPatch) -> None:
         else:
             misses.append(f"{phrase} -> {got.type}, {got.counterparty}")
     assert ok >= 13, f"распознано {ok}/16; мимо: {misses}"
+
+
+def test_amount_poltory() -> None:
+    from agent.intents import normalize_amount as na
+
+    assert na("полторы тысячи") == Decimal("1500.00")
+    assert na("полтора") == Decimal("1.50")

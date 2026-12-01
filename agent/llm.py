@@ -122,7 +122,11 @@ class LLMClient:
 
     @staticmethod
     def _to_intent(content: str, counterparties: Sequence[str], message: str) -> Intent:
-        text = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.MULTILINE).strip()
+        # qwen3-подобные модели пишут рассуждения в <think>…</think> — выбрасываем, берём первый JSON-объект.
+        text = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL)
+        text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
+        if not text.startswith("{") and (m := re.search(r"\{.*\}", text, flags=re.DOTALL)):
+            text = m.group(0)
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:

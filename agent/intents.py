@@ -81,10 +81,13 @@ def normalize_amount(text: str | None) -> Decimal | None:
         if m.group("sign"):
             value = -value
         return value.quantize(Decimal("0.01"))
-    # прописью: «пятьсот», «две тысячи триста»
-    total, current, found = 0, 0, False
+    # прописью: «пятьсот», «две тысячи триста», «полторы тысячи»
+    total, current, found = Decimal(0), Decimal(0), False
     for word in re.findall(r"[а-яё]+", text.lower()):
-        if word in _WORD_NUMBERS:
+        if word in ("полтора", "полторы"):
+            current += Decimal("1.5")
+            found = True
+        elif word in _WORD_NUMBERS:
             current += _WORD_NUMBERS[word]
             found = True
         elif word in _MULTIPLIERS and found:
@@ -92,7 +95,7 @@ def normalize_amount(text: str | None) -> Decimal | None:
             current = 0
     if not found:
         return None
-    return Decimal(total + current).quantize(Decimal("0.01"))
+    return (total + current).quantize(Decimal("0.01"))
 
 
 # ---------- Период ----------
