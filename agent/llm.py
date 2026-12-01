@@ -86,7 +86,7 @@ def _in_message(fragment: str, message: str) -> bool:
 
 class LLMClient:
     def __init__(self) -> None:
-        self.model = os.environ.get("LLM_MODEL", "qwen2.5:7b-instruct")
+        self.model = os.environ.get("LLM_MODEL", "eriktonon/qwen3.8-uncensored")
         self._client = openai.OpenAI(
             base_url=os.environ.get("LLM_BASE_URL", "http://localhost:11434/v1"),
             api_key="ollama",

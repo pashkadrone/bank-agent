@@ -20,7 +20,7 @@ uv run tasks.py dev                       # банк :8000 + агент :8001 + 
 
 Настоящий агент (с LLM):
 ```bash
-uv run tasks.py llm                       # один раз: скачать qwen2.5:7b-instruct
+uv run tasks.py llm                       # один раз: скачать модель из LLM_MODEL (.env)
 uv run tasks.py dev --real
 ```
 

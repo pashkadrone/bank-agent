@@ -2,7 +2,7 @@
 
 Меняет только lead. Формат: ID — решение — почему. Нейросети: прежде чем «придумать по-своему», ищи здесь.
 
-- **D-001. Стек:** Python 3.12, uv, FastAPI (mock-банк и HTTP API агента `agent/server.py`), React + TypeScript + Vite (UI, папка `web/`), Ollama + `qwen2.5:7b-instruct` через `openai`-SDK
+- **D-001. Стек:** Python 3.12, uv, FastAPI (mock-банк и HTTP API агента `agent/server.py`), React + TypeScript + Vite (UI, папка `web/`), Ollama + `eriktonon/qwen3.8-uncensored` (решение lead; запасной вариант — `qwen2.5:7b-instruct`) через `openai`-SDK
   (`base_url=http://localhost:11434/v1`). Без LangChain/LangGraph — свой простой цикл вызова инструментов.
   *Почему:* нейросети хорошо знают этот стек, локальная модель — требование ТЗ п. 5.1.2. React выбран ради вида на демо; UI ходит только в `/api/*` агента.
 - **D-002. Коды статусов:** 17001 Черновик, 17010 Готов к подписанию, 17015 Ожидает вторую подпись, 17020 Принят банком,
