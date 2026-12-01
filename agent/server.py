@@ -101,6 +101,7 @@ class ConfirmRequest(BaseModel):
     session_id: str
     draft_id: str
     approved: bool
+    otp: str | None = None  # D-011: SMS-код (второй шаг подтверждения)
 
 
 class ExplainRequest(BaseModel):
@@ -131,7 +132,7 @@ def chat(req: ChatRequest) -> AgentResponse:
 
 @app.post("/api/confirm")
 def confirm(req: ConfirmRequest) -> AgentResponse:
-    return _agent.confirm(req.session_id, req.draft_id, req.approved)
+    return _agent.confirm(req.session_id, req.draft_id, req.approved, req.otp)
 
 
 @app.post("/api/explain")

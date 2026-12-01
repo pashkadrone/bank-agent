@@ -48,6 +48,13 @@ def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def fmt(value: Decimal) -> str:
+    """Для текста пользователю: 18391.3 → «18 391,30»."""
+    whole, frac = f"{money(value):.2f}".split(".")
+    sign = "-" if whole.startswith("-") else ""
+    return f"{sign}{int(whole.lstrip('-')):,}".replace(",", " ") + f",{frac}"
+
+
 def fmt_date(d: date) -> str:
     return d.strftime("%d.%m.%Y")
 
@@ -119,7 +126,7 @@ def forecast(balances: list[Balance], documents: list[Document], today: date) ->
     byn = [b for b in balances if b.currency.alphaCode == "BYN"]
     other = [b for b in balances if b.currency.alphaCode != "BYN"]
     total = sum((Decimal(b.balance) for b in byn), Decimal(0))
-    facts += [f"Остаток на счёте {b.accountNumber}: {money(Decimal(b.balance))} BYN." for b in byn]
+    facts += [f"Остаток на счёте {b.accountNumber}: {fmt(Decimal(b.balance))} BYN." for b in byn]
     if other:
         gaps.append(f"{len(other)} счетов не в BYN не учтены в остатке.")
     if not byn:
@@ -149,11 +156,11 @@ def forecast(balances: list[Balance], documents: list[Document], today: date) ->
     avg = spent / days_history
     expected = avg * days_left
     projected = total - expected
-    facts.append(f"Платежей за период: {len(payments)} на сумму {money(spent)} BYN.")
+    facts.append(f"Платежей за период: {len(payments)} на сумму {fmt(spent)} BYN.")
     facts.append(f"История: с {fmt_date(first)} по {fmt_date(today)} ({days_history} дн.).")
     assumptions.append(
-        f"Средний расход в день = {money(spent)} / {days_history} = {money(avg)} BYN; "
-        f"до конца месяца {days_left} дн., ожидаемые списания = {money(expected)} BYN."
+        f"Средний расход в день = {fmt(spent)} / {days_history} = {fmt(avg)} BYN; "
+        f"до конца месяца {days_left} дн., ожидаемые списания = {fmt(expected)} BYN."
     )
     assumptions.append("Будущие расходы оцениваем по среднему за историю; запланированных платежей в данных нет.")
     return ForecastResult(

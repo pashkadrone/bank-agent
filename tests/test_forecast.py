@@ -44,7 +44,7 @@ def test_client_20_enough():
     assert r.avg_daily_outflow == Decimal("1313.66")
     assert r.expected_outflow == Decimal("7881.99")
     assert r.projected_end_balance == Decimal("36898.01")
-    assert any("18391.30" in a for a in r.assumptions) and any("14" in a for a in r.assumptions)
+    assert any("18 391,30" in a for a in r.assumptions) and any("14" in a for a in r.assumptions)
     assert has_gap(r, NO_INCOME)
 
 
@@ -121,4 +121,4 @@ def test_non_byn_payment_is_skipped_and_reported():
             attr.value = "840"
     r = forecast(balances, documents, TODAY)
     assert has_gap(r, "не в BYN")
-    assert "17141.30" in " ".join(r.facts)  # 18391.30 - 1250.00
+    assert "17 141,30" in " ".join(r.facts)  # 18391.30 - 1250.00

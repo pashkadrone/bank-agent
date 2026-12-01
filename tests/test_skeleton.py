@@ -70,3 +70,13 @@ def test_agent_documents_endpoint():
     docs = TestClient(agent_app).get("/api/documents", params={"client_id": 2000000020}).json()
     assert len(docs) == 6
     assert docs[0]["date"] == "18.11.2026" and docs[0]["amount"] == "6750.80"
+
+
+def test_fake_agent_otp_flow(monkeypatch):
+    monkeypatch.setenv("OTP_ENABLED", "1")
+    a = FakeAgent()
+    d = a.handle("s", 2000000020, "Повтори последний платёж Гамме").draft
+    first = a.confirm("s", d.draft_id, True)
+    assert first.kind == ResponseKind.OTP_REQUIRED and first.otp and first.otp.demo_code
+    assert a.confirm("s", d.draft_id, True, "111111").otp.attempts_left == 2
+    assert a.confirm("s", d.draft_id, True, first.otp.demo_code).kind == ResponseKind.ANSWER

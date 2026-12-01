@@ -26,6 +26,8 @@ class EventType(StrEnum):
     CONFIRMATION_GRANTED = "confirmation_granted"  # пользователь сказал «да»
     CONFIRMATION_DENIED = "confirmation_denied"  # «нет»
     CONFIRMATION_EXPIRED = "confirmation_expired"  # молчание / тайм-аут
+    OTP_SENT = "otp_sent"  # отправлен SMS-код (D-011); сам код в аудит НЕ пишется
+    OTP_FAILED = "otp_failed"  # введён неверный код
     PAYMENT_SIGNED = "payment_signed"  # /sign вызван после подтверждения
     PAYMENT_BLOCKED = "payment_blocked"  # попытка подписи без подтверждения — заблокирована
     FORECAST = "forecast"  # выдан прогноз

@@ -21,7 +21,13 @@ from agent.intents import Intent, IntentType
 from agent.llm import LLMClient
 from agent.nlu import parse_intent
 from agent.rules import resolve_counterparty_text
-from agent.validation import CounterpartyMatch, MatchStatus, normalize_name, resolve_counterparty
+from agent.validation import (
+    CounterpartyMatch,
+    CounterpartyOption,
+    MatchStatus,
+    normalize_name,
+    resolve_counterparty,
+)
 from contracts.agent import AgentResponse, Basis, PaymentDraft, ResponseKind, StepKind, TraceStep
 from contracts.audit import AuditEvent, EventType, write_event
 from contracts.bank import Attr, Counterparty, Document
@@ -135,12 +141,29 @@ class Trace:
 
 
 @dataclass
+class PartialPayment:
+    """Частичный новый платёж (L-07): поля копятся по нескольким ходам, пока не хватает данных."""
+
+    counterparty: str | None = None  # как назвал пользователь / каноническое имя; None — ещё не назван
+    recipient: CounterpartyOption | None = None  # найденный получатель с реквизитами (после resolve_counterparty)
+    recipient_warning: str | None = None  # получатель только из истории — проверить реквизиты
+    amount: Decimal | None = None  # None — не названа или была некорректной
+    amount_checked: bool = False  # validate_amount уже пройден (чтобы не дублировать шаг в trace)
+    purpose: str | None = None
+    purpose_note: str | None = None  # «Назначение взял из прошлого платежа №…» (допущение)
+    payer_account: str | None = None
+
+
+NEW_PAYMENT_AWAITING = ("counterparty", "amount", "purpose", "payer_account", "account")
+
+
+@dataclass
 class SessionState:
     client_id: int
     last_intent: Intent | None = None
     last_trace: list[TraceStep] = field(default_factory=list)
     last_response: AgentResponse | None = None
-    awaiting: Literal["counterparty", "account"] | None = None
+    awaiting: Literal["counterparty", "account", "amount", "purpose", "payer_account"] | None = None
     awaiting_intent: Intent | None = None  # отложенный сценарий, ждущий ответа
     awaiting_trace: list[TraceStep] = field(default_factory=list)  # шаги до уточнения
     # Черновик, ожидающий «да/нет»: (черновик, id документа в банке, сумма). Единственный путь к подписи (D-007).
@@ -150,6 +173,7 @@ class SessionState:
     account_past: str | None = None  # счёт из прошлого платежа (вариант «как в прошлый раз»)
     lock: threading.Lock = field(default_factory=threading.Lock)  # сериализует confirm и снятие черновика
     retry_intent: Intent | None = None  # «повторяемый» запрос после ошибки банка (L-09)
+    partial: PartialPayment | None = None  # новый платёж, ожидающий недостающих полей (L-07)
 
 
 @dataclass
@@ -209,6 +233,13 @@ class BankAgent:
         if intent.type == IntentType.EXPLAIN:  # объяснение не затирает «последний сценарий»
             return self.explain(session_id)
 
+        continuing = (
+            state.partial is not None
+            and state.awaiting in NEW_PAYMENT_AWAITING
+            and intent.type == IntentType.NEW_PAYMENT
+        )
+        if not continuing:  # любое другое намерение бросает частичный платёж
+            state.partial = None
         carried = state.awaiting_trace if state.awaiting and state.awaiting_intent else []
         state.awaiting, state.awaiting_intent, state.awaiting_trace = None, None, []
         state.retry_intent = None  # при новой ошибке _bank_error выставит его снова
@@ -230,7 +261,7 @@ class BankAgent:
         state.last_response = response
         return response
 
-    def confirm(self, session_id: str, draft_id: str, approved: bool) -> AgentResponse:
+    def confirm(self, session_id: str, draft_id: str, approved: bool, otp: str | None = None) -> AgentResponse:
         """«Да»/«нет» по черновику. Подпись уходит в банк только отсюда и только при approved=True (AGENTS.md №1).
 
         Всё под блокировкой сессии: сервер обрабатывает запросы в пуле потоков, двойной клик даёт два confirm
@@ -485,6 +516,12 @@ class BankAgent:
         if intent.type == IntentType.REPEAT_PAYMENT and not intent.counterparty and "этот" in plain:
             if last is not None and last.counterparty:  # «Повтори этот платёж» после поиска
                 intent = intent.model_copy(update={"counterparty": last.counterparty})
+        if state.partial is not None and state.awaiting in NEW_PAYMENT_AWAITING:
+            from agent.payments import continue_new_payment
+
+            reply = continue_new_payment(state.awaiting, message, intent, ctx.names)
+            if reply is not None:
+                return reply, "context"
         pending = state.awaiting_intent
         if state.awaiting == "counterparty" and pending is not None:
             same_without_cp = intent.type == pending.type and not intent.counterparty
@@ -542,6 +579,10 @@ class BankAgent:
             from agent.payments import repeat_payment  # здесь, чтобы не было цикла импорта core <-> payments
 
             return repeat_payment(self, state, bank, ctx, intent, trace, account_choice)
+        if kind == IntentType.NEW_PAYMENT:
+            from agent.payments import new_payment
+
+            return new_payment(self, state, bank, ctx, intent, trace, account_choice)
         if kind == IntentType.FIND_PAYMENT:
             return self._find_payment(state, bank, ctx, intent, trace)
         if kind == IntentType.BALANCE:
@@ -551,7 +592,10 @@ class BankAgent:
             return AgentResponse(
                 kind=ResponseKind.CLARIFICATION, text=CAPABILITIES, suggestions=list(CAPABILITY_EXAMPLES)
             )
-        # TODO: NEW_PAYMENT — L-07, FORECAST — L-08.
+        if kind == IntentType.FORECAST:
+            from agent.forecast_scenario import forecast_answer  # внутри — чтобы не было циклического импорта
+
+            return forecast_answer(bank, state.client_id, bank.session_id or "", trace)
         trace.add(StepKind.INTENT, f"Понял запрос: {kind.value}", "Этот сценарий ещё не готов.", Basis.USER)
         return AgentResponse(
             kind=ResponseKind.ANSWER, text="Этот сценарий скоро появится.", suggestions=list(CAPABILITY_EXAMPLES[:1])
@@ -742,7 +786,7 @@ class BankAgent:
             IntentType.FIND_PAYMENT: ("получить историю платежей", "не могу найти платёж"),
         }.get(intent.type, ("получить данные из банка", "не могу выполнить запрос"))
         method = call.method if call is not None and call.path == err.path else "GET"
-        if intent.type == IntentType.REPEAT_PAYMENT:
+        if intent.type in (IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT):
             what, effect = {
                 "POST": ("создать черновик платежа", "платёж не подготовлен"),
                 "PATCH": ("заполнить реквизиты черновика", "платёж не подготовлен"),
