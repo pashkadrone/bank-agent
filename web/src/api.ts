@@ -7,7 +7,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!r.ok) throw new Error(`Агент недоступен (HTTP ${r.status}). Запущен ли make agent?`)
+  if (!r.ok) throw new Error(`Агент недоступен (HTTP ${r.status}). Запущен ли uv run tasks.py agent?`)
   return r.json() as Promise<T>
 }
 

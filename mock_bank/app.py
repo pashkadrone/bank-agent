@@ -1,6 +1,6 @@
 """Mock-банк: имитация API ДБО по docs/spec/api-*.md на данных data/fixtures/.
 
-ВЛАДЕЛЕЦ: backend. Запуск: make bank  (http://localhost:8000/docs)
+ВЛАДЕЛЕЦ: backend. Запуск: uv run tasks.py bank  (http://localhost:8000/docs)
 
 СЕЙЧАС ЭТО КАРКАС: GET-эндпоинты отдают фикстуры без фильтров и ошибок.
 Всё остальное (фильтры, POST/PATCH/sign, коды ошибок, внедрение сбоев, аудит) —

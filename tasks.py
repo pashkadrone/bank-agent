@@ -1,0 +1,151 @@
+"""Команды проекта — одинаково работают на Windows и macOS.
+
+Запуск из корня репозитория:  uv run tasks.py <команда> [--real]
+
+  setup       поставить зависимости Python и фронта
+  dev         всё сразу: банк :8000 + агент :8001 + интерфейс http://localhost:5173 (Ctrl+C — остановить)
+  bank        только mock-банк        (http://localhost:8000/docs)
+  agent       только API агента       (http://localhost:8001/docs)
+  web         только интерфейс        (http://localhost:5173)
+  check       ВСЁ: линтер, тесты, сборка фронта. Пушить только при зелёном!
+  check-py    только Python
+  check-web   только фронт
+  fixtures    пересобрать data/fixtures из data/raw
+  types       TypeScript-типы из API агента (агент должен быть запущен)
+  llm         скачать локальную модель в Ollama
+  reset-log   очистить logs/audit.jsonl
+
+  --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+PY = [sys.executable, "-m"]
+
+
+def npm() -> str:
+    exe = shutil.which("npm")
+    if exe is None:
+        sys.exit("Не найден npm. Установи Node.js 20+ с https://nodejs.org и открой терминал заново.")
+    return exe
+
+
+def run(cmd: list[str], cwd: Path = ROOT) -> None:
+    print("→", " ".join(Path(c).name if i == 0 else c for i, c in enumerate(cmd)), flush=True)
+    code = subprocess.call(cmd, cwd=cwd)
+    if code != 0:
+        sys.exit(f"\n✗ Команда завершилась с ошибкой (код {code}). Исправь и запусти снова.")
+
+
+def uvicorn(app: str, port: int, reload: bool = True) -> list[str]:
+    cmd = [*PY, "uvicorn", app, "--port", str(port)]
+    if reload:
+        cmd += ["--reload", "--reload-dir", "agent", "--reload-dir", "contracts", "--reload-dir", "mock_bank"]
+    return cmd
+
+
+def _stop(*_: object) -> None:
+    raise KeyboardInterrupt
+
+
+def start_all() -> None:
+    # Ctrl+C и закрытие окна терминала одинаково останавливают все три процесса.
+    signal.signal(signal.SIGINT, _stop)
+    signal.signal(signal.SIGTERM, _stop)
+    procs = [
+        subprocess.Popen(uvicorn("mock_bank.app:app", 8000), cwd=ROOT),
+        subprocess.Popen(uvicorn("agent.server:app", 8001), cwd=ROOT),
+        subprocess.Popen([npm(), "run", "dev"], cwd=WEB),
+    ]
+    print(f"\n✓ Запущено (агент: {os.environ['AGENT']}). Интерфейс: http://localhost:5173   Остановить: Ctrl+C\n")
+    try:
+        while all(p.poll() is None for p in procs):
+            time.sleep(0.5)
+        print("\n✗ Один из процессов упал — смотри сообщения выше.")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.terminate()
+        for p in procs:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        print("Остановлено.")
+
+
+def check_py() -> None:
+    run([*PY, "ruff", "check", ".", "--fix"])
+    run([*PY, "ruff", "format", "."])
+    run([*PY, "pytest", "-q"])
+
+
+def check_web() -> None:
+    run([npm(), "run", "lint"], cwd=WEB)
+    run([npm(), "run", "build"], cwd=WEB)
+
+
+def load_env() -> None:
+    """Читает .env (KEY=VALUE) — удобнее, чем переменные окружения на Windows. Пример: .env.example."""
+    env = ROOT / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip())
+
+
+def main() -> None:
+    load_env()
+    args = sys.argv[1:]
+    real = "--real" in args
+    args = [a for a in args if a != "--real"]
+    os.environ["AGENT"] = "real" if real else os.environ.get("AGENT", "fake")
+    cmd = args[0] if args else "help"
+
+    if cmd == "setup":
+        run(["uv", "sync"])
+        run([npm(), "install"], cwd=WEB)
+    elif cmd == "dev":
+        start_all()
+    elif cmd == "bank":
+        run(uvicorn("mock_bank.app:app", 8000))
+    elif cmd == "agent":
+        run(uvicorn("agent.server:app", 8001))
+    elif cmd == "web":
+        run([npm(), "run", "dev"], cwd=WEB)
+    elif cmd == "check":
+        check_py()
+        check_web()
+        print("\n✓ Всё зелёное — можно коммитить и пушить.")
+    elif cmd == "check-py":
+        check_py()
+    elif cmd == "check-web":
+        check_web()
+    elif cmd == "fixtures":
+        run([sys.executable, "scripts/build_fixtures.py"])
+    elif cmd == "types":
+        run([npm(), "run", "gen:types"], cwd=WEB)
+    elif cmd == "llm":
+        run(["ollama", "pull", os.environ.get("LLM_MODEL", "qwen2.5:7b-instruct")])
+    elif cmd == "reset-log":
+        (ROOT / "logs" / "audit.jsonl").unlink(missing_ok=True)
+        print("Журнал очищен.")
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()

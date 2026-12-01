@@ -41,20 +41,29 @@ web/ (React :5173) ──HTTP /api──▶ agent/server.py (:8001) → agent/ (
 ## Как работать (цикл одной сессии)
 1. `git pull origin main` в свою ветку (или `git merge main`), прочитать `handoff/<твоя роль>.md` и свой файл задач.
 2. Взять **одну** следующую задачу из `docs/tasks/<роль>.md`. Сделать только её.
-3. Запустить `make check`. Пока не зелёное — чинить. Не отключать тесты, не ставить `skip`, чтобы «прошло».
+3. Запустить `uv run tasks.py check`. Пока не зелёное — чинить. Не отключать тесты, не ставить `skip`, чтобы «прошло».
 4. Выполнить пункт «Проверка» из задачи и показать человеку результат.
 5. Коммит: `git add -A && git commit -m "<роль>: <ID задачи> <что сделано>"`, затем `git push`.
 6. Обновить `handoff/<роль>.md` (что сделано, что дальше, проблемы, что нужно от других) и закоммитить.
 7. Отметить задачу `[x]` в `docs/tasks/<роль>.md`.
 
 ## Команды
-- `make setup` — поставить зависимости (uv)
-- `make bank` — mock-банк, http://localhost:8000/docs
-- `make agent` — API агента, http://localhost:8001/docs (`AGENT=real make agent` — с настоящим агентом)
-- `make web` — интерфейс, http://localhost:5173
-- `make dev` — всё сразу (банк + агент + интерфейс)
-- `make check` — линтер и тесты. **Пушить только при зелёном.**
-- `make fixtures` — пересобрать `data/fixtures` из `data/raw`
+Команда одна и та же на **Windows и macOS** (у lead мак, у backend и frontend — Windows). `make` не используем.
+Настройки (агент, адрес LLM) — в файле `.env` (скопировать из `.env.example`), а не через переменные окружения.
+
+- `uv run tasks.py setup` — поставить зависимости (uv)
+- `uv run tasks.py bank` — mock-банк, http://localhost:8000/docs
+- `uv run tasks.py agent` — API агента, http://localhost:8001/docs (`uv run tasks.py agent --real` — с настоящим агентом)
+- `uv run tasks.py web` — интерфейс, http://localhost:5173
+- `uv run tasks.py dev` — всё сразу (банк + агент + интерфейс)
+- `uv run tasks.py check` — линтер и тесты. **Пушить только при зелёном.**
+- `uv run tasks.py fixtures` — пересобрать `data/fixtures` из `data/raw`
+
+## Windows
+- Терминал — PowerShell или Git Bash. Пути в коде — только через `pathlib`, никаких `/` и `\\` руками.
+- Не писать bash-скрипты (`.sh`): всё, что нужно запускать, — команда в `tasks.py`.
+- Файлы читать и писать с `encoding="utf-8"` (на Windows по умолчанию другая кодировка — русский текст сломается).
+- Переводы строк приводит `.gitattributes`; если git показывает изменения во всех файлах — `git add --renormalize .`.
 
 ## Стиль кода
 Python 3.12, типы везде, pydantic v2, `Decimal` для денег, ruff (длина строки 120).

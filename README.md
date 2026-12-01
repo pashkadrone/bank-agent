@@ -8,23 +8,24 @@
 
 ## Быстрый старт
 
-Нужны: [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js 20+](https://nodejs.org), [Ollama](https://ollama.com) (только для настоящего агента).
+Нужны (Windows и macOS): [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js 20+](https://nodejs.org), [Ollama](https://ollama.com) (только для настоящего агента).
 
 ```bash
 git clone <url-репозитория> && cd bank-agent
 git checkout <твоя-ветка>      # lead / backend / frontend
-make setup                     # зависимости
-make check                     # линтер и тесты, должно быть зелёным
-make dev                       # банк :8000 + агент :8001 + интерфейс http://localhost:5173 (с заглушкой агента)
+uv run tasks.py setup                     # зависимости
+uv run tasks.py check                     # линтер и тесты, должно быть зелёным
+uv run tasks.py dev                       # банк :8000 + агент :8001 + интерфейс http://localhost:5173 (с заглушкой агента)
 ```
 
 Настоящий агент (с LLM):
 ```bash
-make llm                       # один раз: скачать qwen2.5:7b-instruct
-AGENT=real make dev
+uv run tasks.py llm                       # один раз: скачать qwen2.5:7b-instruct
+uv run tasks.py dev --real
 ```
 
-Без `make` (Windows), в трёх терминалах: `uv run uvicorn mock_bank.app:app --port 8000`, `uv run uvicorn agent.server:app --port 8001`, `cd web && npm run dev`. Тесты: `uv run pytest`.
+Все команды одинаковые на Windows (PowerShell) и macOS — это `tasks.py`. Список: `uv run tasks.py help`.
+Настройки — в `.env` (скопируй `.env.example`). Если ноутбук слабый для LLM, в `.env` можно указать Ollama на маке лидера (`LLM_BASE_URL`).
 
 ## Устройство
 
@@ -40,7 +41,7 @@ contracts/ — общие модели: банк API, ответ агента, �
 | `agent/` | Разбор запроса, цепочки, подтверждение, объяснения; `server.py` — HTTP API для фронта | lead (`forecast.py` — backend) |
 | `mock_bank/` | Имитация API банка по спецификациям, внедрение сбоев | backend |
 | `web/` | React: веб-макет приложения «СберБизнес» (образцы в `docs/design/`) + AI-помощник | frontend |
-| `data/raw` → `data/fixtures` | Данные организаторов → нормализованный JSON (`make fixtures`) | — |
+| `data/raw` → `data/fixtures` | Данные организаторов → нормализованный JSON (`uv run tasks.py fixtures`) | — |
 | `docs/spec/` | ТЗ и спецификации API (из docx организаторов) | — |
 | `docs/tasks/` | ТЗ на каждого участника с проверками | lead |
 | `handoff/` | Состояние работы каждого — передача контекста между сессиями нейросетей | каждый свой |
@@ -58,5 +59,5 @@ contracts/ — общие модели: банк API, ответ агента, �
 - Решения: [docs/decisions.md](docs/decisions.md) · Проблемы данных: [docs/data-issues.md](docs/data-issues.md)
 - Демо-сценарии: [docs/demo-scenarios.md](docs/demo-scenarios.md)
 
-Работаем каждый в своей ветке и пушим только при зелёном `make check`. На синках lead сливает ветки в `main`, а все
+Работаем каждый в своей ветке и пушим только при зелёном `uv run tasks.py check`. На синках lead сливает ветки в `main`, а все
 подтягивают `main` к себе (`git merge main`).

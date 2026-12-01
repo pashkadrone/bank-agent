@@ -1,6 +1,6 @@
 """HTTP API агента для веб-интерфейса (web/). ВЛАДЕЛЕЦ: lead.
 
-Запуск: make agent  (http://localhost:8001/docs). Реализация агента — get_agent() (AGENT=fake|real).
+Запуск: uv run tasks.py agent  (http://localhost:8001/docs). Реализация агента — get_agent() (AGENT=fake|real).
 Фронт ходит сюда через прокси Vite: /api/* → :8001, /bank/* → mock-банк :8000.
 Типы для TypeScript генерируются из /openapi.json (npm run gen:types в web/).
 """

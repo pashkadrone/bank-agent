@@ -5,18 +5,19 @@
 
 Как давать задачу нейросети: «Прочитай AGENTS.md и docs/tasks/lead.md. Выполни задачу L-0X целиком, затем пункт Проверка».
 
-Задача сделана, только когда **все** пункты «Проверка» выполнены и `make check` зелёный.
+Задача сделана, только когда **все** пункты «Проверка» выполнены и `uv run tasks.py check` зелёный.
 
 ---
 
 ### [ ] L-00. Окружение и локальная LLM (Ч0–Ч1)
 **Сделать:**
-- Установить Ollama, `make llm` (скачать `qwen2.5:7b-instruct`). Если ноутбук слабый (< 16 ГБ ОЗУ) — `qwen2.5:3b-instruct`, записать в decisions.
-- `make setup`, `git checkout lead`. Нужны uv и Node.js 20+.
+- Установить Ollama, `uv run tasks.py llm` (скачать `qwen2.5:7b-instruct`). Клиент LLM читает `LLM_BASE_URL`/`LLM_MODEL` из окружения (D-009).
+- Чтобы ребята на Windows могли пользоваться твоей моделью: `OLLAMA_HOST=0.0.0.0 ollama serve`, сказать им IP мака. Если ноутбук слабый (< 16 ГБ ОЗУ) — `qwen2.5:3b-instruct`, записать в decisions.
+- `uv run tasks.py setup`, `git checkout lead`. Нужны uv и Node.js 20+.
 
 **Проверка:**
 - `ollama run qwen2.5:7b-instruct "Скажи привет по-русски"` отвечает за < 10 с.
-- `make check` зелёный, `make dev` поднимает банк (:8000/docs), агента (:8001/docs) и UI (http://localhost:5173).
+- `uv run tasks.py check` зелёный, `uv run tasks.py dev` поднимает банк (:8000/docs), агента (:8001/docs) и UI (http://localhost:5173).
 
 ### [ ] L-01. Клиент банка `agent/bank_client.py` (Ч1–Ч3)
 **Сделать:**
@@ -65,7 +66,7 @@
 
 **Проверка:**
 - `tests/scenarios/test_s01_find.py`: S1 из demo-scenarios проходит (два хода: вопрос → ответ «Гамма» → 6750.80, 18.11.2026).
-- `AGENT=real make dev` — S1 руками в интерфейсе. **Синк 2: показать команде.**
+- `uv run tasks.py dev --real` — S1 руками в интерфейсе. **Синк 2: показать команде.**
 
 ### [ ] L-05. Повтор платежа (Ч8–Ч11)
 **Сделать:**
@@ -128,4 +129,4 @@
 ### [ ] L-12. Интеграция и релиз (Ч37–Ч47)
 **Сделать:** слить все ветки в `main`, прогнать `tests/scenarios`, починить расхождения, закрыть просьбы из handoff, тег `v1.0`.
 
-**Проверка:** на чистом клоне `make setup && AGENT=real make dev` — все 13 сценариев руками проходят. CI зелёный.
+**Проверка:** на чистом клоне `uv run tasks.py setup && uv run tasks.py dev --real` — все 13 сценариев руками проходят. CI зелёный.

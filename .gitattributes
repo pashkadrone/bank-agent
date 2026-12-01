@@ -1,0 +1,5 @@
+# Одинаковые переводы строк на Windows и macOS (иначе git показывает изменения во всех файлах)
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.pdf binary

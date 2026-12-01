@@ -1,5 +1,5 @@
 // Типы ответа агента. Зеркало contracts/agent.py (владелец — lead).
-// Когда агент запущен, можно сгенерировать точные типы: `make types` → src/api-types.ts.
+// Когда агент запущен, можно сгенерировать точные типы: `uv run tasks.py types` → src/api-types.ts.
 // НЕ менять поля руками — если чего-то не хватает, просить lead через handoff.
 
 export type StepKind =

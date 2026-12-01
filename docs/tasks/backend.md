@@ -7,14 +7,17 @@ Codex сам читает `AGENTS.md`. Формулировка задачи: «
 Выполни задачу B-0X, сверяясь со спецификацией docs/spec/<файл>. Потом выполни пункт Проверка».
 
 Главный источник правды — `docs/spec/api-*.md` и `docs/decisions.md` (D-002…D-005).
-Задача сделана, только когда **все** пункты «Проверка» выполнены и `make check` зелёный.
+Задача сделана, только когда **все** пункты «Проверка» выполнены и `uv run tasks.py check` зелёный.
 Mock-банк хранит созданные документы **в памяти** (сброс через `/_admin/reset` или перезапуск).
 
 ---
 
 ### [ ] B-00. Окружение (Ч0–Ч1)
-**Сделать:** установить git, uv, Codex. `git clone`, `git checkout backend`, `make setup`, `make bank`.
-**Проверка:** http://localhost:8000/docs открывается; `GET /api/v1/clients/2000000020` возвращает Васина; `make check` зелёный.
+**Сделать (Windows):** установить [Git for Windows](https://git-scm.com/download/win), uv (`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`),
+[Node.js 20+](https://nodejs.org), Codex (расширение Codex в VS Code или Codex CLI). В PowerShell: `git clone https://github.com/pashkadrone/bank-agent`,
+`cd bank-agent`, `git checkout backend`, `uv run tasks.py setup`, `uv run tasks.py bank`.
+Все команды проекта — `uv run tasks.py …` (make на Windows нет). Файлы читать/писать с `encoding="utf-8"`.
+**Проверка:** http://localhost:8000/docs открывается; `GET /api/v1/clients/2000000020` возвращает Васина; `uv run tasks.py check` зелёный.
 
 ### [ ] B-01. Заголовки, авторизация, единый формат ошибок (Ч1–Ч3) — spec: все файлы, D-003
 **Сделать:**
@@ -90,7 +93,7 @@ http_method, path, http_status, duration_ms)` через `contracts.audit.write_
 ### [ ] B-10. Тесты на все коды ошибок (Ч28–Ч32)
 **Сделать:** для каждого эндпоинта — тест на каждый код из его спецификации, который мы имитируем. Таблица «эндпоинт × код → есть тест» в `mock_bank/README.md`.
 
-**Проверка:** `make check` зелёный, таблица без пустых клеток (или с пометкой «не имитируем, потому что …»).
+**Проверка:** `uv run tasks.py check` зелёный, таблица без пустых клеток (или с пометкой «не имитируем, потому что …»).
 
 ### [ ] B-11. Багфиксы и помощь (Ч32–Ч47)
 **Сделать:** брать баги из `handoff/frontend.md` (раздел «Найденные баги») и из `handoff/lead.md`. Помогать на прогонах демо.
