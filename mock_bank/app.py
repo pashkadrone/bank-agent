@@ -11,16 +11,23 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from contracts.bank import Attr
+from contracts.bank import (
+    STATUS_NAMES,
+    Attr,
+    CreateDocumentRequest,
+    CreateDocumentResponse,
+    StatusId,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "data" / "fixtures"
@@ -36,12 +43,22 @@ CLIENTS = {c["id"]: c for c in _load("clients.json")}
 COUNTERPARTIES: dict[str, list[dict]] = _load("counterparties.json")
 _BALANCES_INITIAL: list[dict] = _load("balances.json")  # исходные данные, не мутируются
 BALANCES: list[dict] = copy.deepcopy(_BALANCES_INITIAL)  # изменяемое состояние (списания в B-06)
-DOCUMENTS: dict[str, list[dict]] = _load("documents.json")
+_DOCUMENTS_INITIAL: dict[str, list[dict]] = _load("documents.json")  # исходные данные, не мутируются
+DOCUMENTS: dict[str, list[dict]] = copy.deepcopy(_DOCUMENTS_INITIAL)  # изменяемая копия (B-04..B-06)
+FIRST_DOC_ID = 20099001
+NEXT_DOC_ID = [FIRST_DOC_ID]  # счётчик id новых документов (список — чтобы менять без global)
+IDEMPOTENCY: dict[tuple[int, str], tuple[dict, int]] = {}  # (клиент, ключ) -> (тело запроса, id документа)
+DOC_TYPES = {"PAYDOCBY"}
+SERVICE_TYPES = {"MOBILE_CLIENT", "INTERNET_CLIENT"}
 
 
 def reset_state() -> None:
     """Сбрасывает изменяемое состояние к исходным фикстурам (для /_admin/reset в B-07 и тестов)."""
     BALANCES[:] = copy.deepcopy(_BALANCES_INITIAL)
+    DOCUMENTS.clear()
+    DOCUMENTS.update(copy.deepcopy(_DOCUMENTS_INITIAL))
+    NEXT_DOC_ID[0] = FIRST_DOC_ID
+    IDEMPOTENCY.clear()
 
 
 def api_error(request: Request, status: int, error: str, message: str) -> JSONResponse:
@@ -175,7 +192,7 @@ def get_balance(account_number: str, request: Request):
 
 
 def client_documents(client_id: int) -> list[dict]:
-    """Все документы клиента (фикстуры; в B-04 сюда добавляются созданные в памяти)."""
+    """Все документы клиента: фикстуры и созданные в памяти (изменяемое состояние)."""
     return list(DOCUMENTS.get(str(client_id), []))
 
 
@@ -249,3 +266,71 @@ def get_documents(
         docs = [d for d in docs if d.get("isFavorite", False) == isFavorite]
     docs = sort_newest_first(filter_by_period(docs, date_from, date_to))
     return docs[offset : offset + limit]
+
+
+def today() -> date:
+    """«Сегодня» для демо: DEMO_TODAY из окружения (YYYY-MM-DD), по умолчанию 2026-11-24 (D-008)."""
+    try:
+        return date.fromisoformat(os.environ.get("DEMO_TODAY", "2026-11-24"))
+    except ValueError:
+        return date(2026, 11, 24)
+
+
+def new_draft(doc_id: int, body: CreateDocumentRequest) -> dict:
+    """Пустой черновик: только дата документа (сегодня), статус 17001."""
+    return {
+        "id": doc_id,
+        "docType": body.docType,
+        "attributes": [{"enumName": Attr.DOC_DATE, "value": today().strftime("%d.%m.%Y")}],
+        "status": {
+            "id": StatusId.DRAFT.value,
+            "name": STATUS_NAMES[StatusId.DRAFT],
+            "businessDescription": None,
+            "iconName": "InProgress",
+            "statusColor": None,
+        },
+        "customerCreatorId": body.customerCreatorId,
+        "postClientCreatorId": None,
+        "serviceType": body.serviceType,
+        "isFavorite": False,
+    }
+
+
+def validate_create_body(request: Request, body: CreateDocumentRequest) -> JSONResponse | None:
+    if body.docType not in DOC_TYPES:
+        return api_error(request, 400, "Bad Request", f"Неизвестный тип документа docType={body.docType}")
+    if body.serviceType not in SERVICE_TYPES:
+        return api_error(request, 400, "Bad Request", f"Неизвестный канал serviceType={body.serviceType}")
+    return None
+
+
+def created_response(client_id: int, doc_id: int) -> JSONResponse:
+    return JSONResponse(
+        status_code=201,
+        content=CreateDocumentResponse(id=doc_id).model_dump(),
+        headers={"Location": f"/api/v1/clients/{client_id}/documents/{doc_id}"},
+    )
+
+
+@app.post("/api/v1/clients/{client_id}/documents")
+def create_document(
+    client_id: int,
+    body: CreateDocumentRequest,
+    request: Request,
+    idempotency_key: str | None = Header(None, alias="X-Idempotency-Key"),
+):
+    denied = check_client_access(request, client_id) or validate_create_body(request, body)
+    if denied:
+        return denied
+    payload = body.model_dump()
+    if idempotency_key and (client_id, idempotency_key) in IDEMPOTENCY:
+        saved_payload, doc_id = IDEMPOTENCY[(client_id, idempotency_key)]
+        if saved_payload != payload:
+            return api_error(request, 409, "Conflict", "Ключ X-Idempotency-Key уже использован с другим телом запроса")
+        return created_response(client_id, doc_id)
+    doc_id = NEXT_DOC_ID[0]
+    NEXT_DOC_ID[0] += 1
+    DOCUMENTS.setdefault(str(client_id), []).append(new_draft(doc_id, body))
+    if idempotency_key:
+        IDEMPOTENCY[(client_id, idempotency_key)] = (payload, doc_id)
+    return created_response(client_id, doc_id)
