@@ -108,6 +108,12 @@ def load_env() -> None:
 
 
 def main() -> None:
+    # Windows-консоль по умолчанию не в UTF-8: русский текст и стрелки ломаются. Чиним для себя и дочерних процессов.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    os.environ.setdefault("PYTHONUTF8", "1")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
     load_env()
     args = sys.argv[1:]
     real = "--real" in args
