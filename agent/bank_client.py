@@ -112,6 +112,7 @@ class BankClient:
         params: dict | None = None,
         json: dict | None = None,
         idempotent: bool = False,
+        idempotency_key: str | None = None,
         document_id: int | None = None,
         amount: str | None = None,
     ) -> httpx.Response:
@@ -122,7 +123,7 @@ class BankClient:
             "X-Request-ID": request_id,
         }
         if idempotent:
-            headers["X-Idempotency-Key"] = str(uuid.uuid4())
+            headers["X-Idempotency-Key"] = idempotency_key or str(uuid.uuid4())
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 
         started = time.perf_counter()
@@ -212,7 +213,9 @@ class BankClient:
         )
         return Document(**resp.json())
 
-    def sign_document(self, document_id: int, amount: str | None = None) -> Document:
+    def sign_document(
+        self, document_id: int, amount: str | None = None, idempotency_key: str | None = None
+    ) -> Document:
         """ВНИМАНИЕ: вызывается ТОЛЬКО из BankAgent.confirm(approved=True) — правило №1 в AGENTS.md."""
         body = SignRequest(signerId=DEMO_SIGNER_ID, signType="OTP_SMS", signature=DEMO_OTP)
         resp = self._request(
@@ -220,6 +223,7 @@ class BankClient:
             f"/api/v1/clients/{self.client_id}/documents/{document_id}/sign",
             json=body.model_dump(exclude_none=True),
             idempotent=True,
+            idempotency_key=idempotency_key,
             document_id=document_id,
             amount=amount,
         )

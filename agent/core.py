@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -138,10 +140,15 @@ class SessionState:
     last_intent: Intent | None = None
     last_trace: list[TraceStep] = field(default_factory=list)
     last_response: AgentResponse | None = None
-    awaiting: Literal["counterparty"] | None = None
+    awaiting: Literal["counterparty", "account"] | None = None
     awaiting_intent: Intent | None = None  # отложенный сценарий, ждущий ответа
     awaiting_trace: list[TraceStep] = field(default_factory=list)  # шаги до уточнения
-    pending_draft: PaymentDraft | None = None  # TODO L-05/L-06: черновик, ожидающий «да/нет»
+    # Черновик, ожидающий «да/нет»: (черновик, id документа в банке, сумма). Единственный путь к подписи (D-007).
+    pending_draft: tuple[PaymentDraft, int, Decimal] | None = None
+    signed_drafts: set[str] = field(default_factory=set)  # draft_id, уже подписанные в этой сессии
+    account_options: list[str] = field(default_factory=list)  # варианты счетов при вопросе «на какой счёт?»
+    account_past: str | None = None  # счёт из прошлого платежа (вариант «как в прошлый раз»)
+    lock: threading.Lock = field(default_factory=threading.Lock)  # сериализует confirm и снятие черновика
     retry_intent: Intent | None = None  # «повторяемый» запрос после ошибки банка (L-09)
 
 
@@ -172,6 +179,7 @@ class BankAgent:
             llm = None if os.environ.get("AGENT_LLM", "") == "off" else LLMClient()
         self._llm: LLMClient | None = llm
         self._sessions: dict[str, SessionState] = {}
+        self._sessions_lock = threading.Lock()
 
     # ---------- AgentProtocol ----------
 
@@ -181,8 +189,22 @@ class BankAgent:
         plain = _plain(message)
 
         ctx = self._load_context(bank)
-        intent, source = self._understand(state, message, plain, ctx)
+        account_choice = self._account_choice(state, plain)
+        if account_choice is not None and state.awaiting_intent is not None:
+            intent, source = state.awaiting_intent, "context"
+        else:
+            intent, source = self._understand(state, message, plain, ctx)
         self._audit_intent(session_id, client_id, intent, source)
+
+        expired_note = ""
+        pending = state.pending_draft  # читаем один раз: параллельный confirm может снять черновик
+        if pending is not None:  # D-007: пока есть черновик, любое сообщение — «да», «нет» или отмена черновика
+            if intent.type == IntentType.CONFIRM_YES:
+                return self.confirm(session_id, pending[0].draft_id, True)
+            if intent.type == IntentType.CONFIRM_NO:
+                return self.confirm(session_id, pending[0].draft_id, False)
+            if intent.type != IntentType.EXPLAIN:
+                expired_note = self._expire_draft(state, session_id)
 
         if intent.type == IntentType.EXPLAIN:  # объяснение не затирает «последний сценарий»
             return self.explain(session_id)
@@ -195,9 +217,11 @@ class BankAgent:
 
         trace = Trace(carried)
         try:
-            response = self._dispatch(state, bank, ctx, intent, trace)
+            response = self._dispatch(state, bank, ctx, intent, trace, account_choice)
         except BankError as err:
-            response = self._bank_error(state, intent, err, trace)
+            response = self._bank_error(state, intent, err, trace, bank.last_call)
+        if expired_note:
+            response.text += f"\n\n{expired_note}"
 
         if bank.last_call is not None:
             response.request_id = bank.last_call.request_id
@@ -207,32 +231,195 @@ class BankAgent:
         return response
 
     def confirm(self, session_id: str, draft_id: str, approved: bool) -> AgentResponse:
-        # TODO L-06: draft_id == state.pending_draft -> CONFIRMATION_*, sign_document только при approved=True.
+        """«Да»/«нет» по черновику. Подпись уходит в банк только отсюда и только при approved=True (AGENTS.md №1).
+
+        Всё под блокировкой сессии: сервер обрабатывает запросы в пуле потоков, двойной клик даёт два confirm
+        одновременно, а подпись должна уйти ровно один раз.
+        """
         state = self._sessions.get(session_id)
-        client_id = state.client_id if state else None
+        if state is None:
+            return self._blocked(session_id, None, draft_id, approved, "no_pending_draft")
+        with state.lock:
+            pending = state.pending_draft
+            if pending is None or pending[0].draft_id != draft_id:
+                reason = "already_signed" if draft_id in state.signed_drafts else "no_pending_draft"
+                if pending is not None:
+                    reason = "draft_mismatch"
+                return self._blocked(session_id, state, draft_id, approved, reason)
+            draft, document_id, amount = pending
+            trace = Trace(state.last_trace)
+            if not approved:
+                return self._deny(state, session_id, draft, document_id, amount, trace)
+            return self._sign_approved(state, session_id, draft, document_id, amount, trace)
+
+    def _blocked(
+        self, session_id: str, state: SessionState | None, draft_id: str, approved: bool, reason: str
+    ) -> AgentResponse:
+        """Подтверждать нечего (или уже подписано): аудит PAYMENT_BLOCKED, подписи нет."""
         write_event(
             AuditEvent(
                 event=EventType.PAYMENT_BLOCKED,
                 actor="agent",
                 session_id=session_id,
-                client_id=client_id,
+                client_id=state.client_id if state else None,
                 document_id=int(draft_id) if draft_id.isdigit() else None,
-                details={"reason": "no_pending_draft", "approved": approved, "draft_id": draft_id},
+                details={"reason": reason, "approved": approved, "draft_id": draft_id},
             )
         )
+        if reason == "already_signed":
+            text, title = "Этот платёж уже отправлен. Повторно подписывать не буду.", "Платёж уже подписан"
+        else:
+            text, title = "Нет платежа, ожидающего подтверждения. Ничего не отправлено.", "Подтверждать нечего"
         return AgentResponse(
             kind=ResponseKind.ANSWER,
-            text="Нет платежа, ожидающего подтверждения. Ничего не отправлено.",
+            text=text,
             trace=[
                 TraceStep(
                     n=1,
                     kind=StepKind.CONFIRMATION,
-                    title="Подтверждать нечего",
-                    detail="Черновика с таким номером у меня нет, подпись не выполнялась.",
+                    title=title,
+                    detail="Подпись не выполнялась.",
                     basis=Basis.GAP,
                 )
             ],
         )
+
+    def _deny(
+        self, state: SessionState, session_id: str, draft: PaymentDraft, document_id: int, amount: Decimal, trace: Trace
+    ) -> AgentResponse:
+        self._audit_confirmation(EventType.CONFIRMATION_DENIED, state, session_id, document_id, amount, None)
+        state.pending_draft = None
+        trace.add(StepKind.CONFIRMATION, "Пользователь отказался", "Подпись не выполнялась.", Basis.USER)
+        return self._finish(
+            state,
+            AgentResponse(
+                kind=ResponseKind.ANSWER,
+                text=f"Платёж **не отправлен**. Черновик №{document_id} остался в документах, его можно удалить.",
+            ),
+            trace,
+        )
+
+    def _sign_approved(
+        self, state: SessionState, session_id: str, draft: PaymentDraft, document_id: int, amount: Decimal, trace: Trace
+    ) -> AgentResponse:
+        """Единственное место, где платёж уходит в банк. Вызывается только при approved=True и под state.lock."""
+        confirmation_id = str(uuid.uuid4())
+        self._audit_confirmation(
+            EventType.CONFIRMATION_GRANTED, state, session_id, document_id, amount, confirmation_id
+        )
+        trace.add(StepKind.CONFIRMATION, "Пользователь явно подтвердил платёж", f"черновик №{document_id}", Basis.USER)
+        bank = self._bank_factory(state.client_id, session_id)
+        try:
+            # Ключ идемпотентности постоянный для черновика: если банк подписал, а ответ потерялся (504),
+            # повторное подтверждение вернёт тот же результат, а не вторую подпись.
+            signed = bank.sign_document(
+                document_id, amount=f"{amount:.2f}", idempotency_key=f"sign:{session_id}:{draft.draft_id}"
+            )
+        except BankError as err:
+            trace.add(
+                StepKind.ERROR,
+                "Банк не принял подпись",
+                f"{err.human_message} (HTTP {err.status})",
+                Basis.FACT,
+                source=bank.last_call.source if bank.last_call else None,
+                http_status=err.status,
+            )
+            if err.retryable:  # платёж не ушёл; повтор — только новым явным подтверждением, черновик сохраняем
+                text = f"Подпись не прошла: {err.human_message} Платёж НЕ отправлен. Попробуйте подтвердить ещё раз."
+                return self._finish(
+                    state,
+                    AgentResponse(kind=ResponseKind.ERROR, text=text, suggestions=["Подтверждаю"]),
+                    trace,
+                )
+            state.pending_draft = None
+            text = f"{err.human_message} Платёж НЕ отправлен, черновик №{document_id} остался в документах."
+            return self._finish(state, AgentResponse(kind=ResponseKind.ERROR, text=text), trace)
+
+        sign_call = bank.last_call
+        state.pending_draft = None
+        state.signed_drafts.add(draft.draft_id)
+        write_event(
+            AuditEvent(
+                event=EventType.PAYMENT_SIGNED,
+                actor="agent",
+                session_id=session_id,
+                request_id=sign_call.request_id if sign_call else None,
+                client_id=state.client_id,
+                document_id=document_id,
+                amount=f"{amount:.2f}",
+                details={"confirmation_id": confirmation_id},
+            )
+        )
+        trace.add(StepKind.API_CALL, "Подписал платёж", f"статус: {signed.status.name}", Basis.FACT, call=sign_call)
+        text = (
+            f"Платёж подписан и передан в банк. Статус: **{signed.status.name}**. "
+            f"Документ № {signed.attr(Attr.DOC_NUMBER) or document_id}"
+            + (f", референс {signed.attr(Attr.DOC_REFERENCE)}" if signed.attr(Attr.DOC_REFERENCE) else "")
+            + "."
+        )
+        try:
+            balance = Decimal(bank.get_balance(draft.payer_account).balance)
+            trace.add(
+                StepKind.API_CALL, f"Новый остаток счёта …{draft.payer_account[-4:]}", format_money(balance),
+                call=bank.last_call,
+            )  # fmt: skip
+            text += f"\n\nОстаток на счёте …{draft.payer_account[-8:]}: {format_money(balance, draft.currency)}."
+        except BankError:
+            trace.add(StepKind.API_CALL, "Не смог получить новый остаток", "", Basis.GAP)
+        return self._finish(
+            state,
+            AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=["Почему ты так решил?"]),
+            trace,
+        )
+
+    @staticmethod
+    def _finish(state: SessionState, response: AgentResponse, trace: Trace) -> AgentResponse:
+        response.trace = trace.steps
+        state.last_trace = trace.steps
+        state.last_response = response
+        return response
+
+    @staticmethod
+    def _audit_confirmation(
+        event: EventType,
+        state: SessionState,
+        session_id: str,
+        document_id: int,
+        amount: Decimal,
+        confirmation_id: str | None,
+    ) -> None:
+        write_event(
+            AuditEvent(
+                event=event,
+                actor="user",
+                session_id=session_id,
+                client_id=state.client_id,
+                document_id=document_id,
+                amount=f"{amount:.2f}",
+                details={"confirmation_id": confirmation_id} if confirmation_id else {},
+            )
+        )
+
+    def _expire_draft(self, state: SessionState, session_id: str) -> str:
+        """Пользователь написал не «да/нет»: черновик снимается, подписи нет (D-007). Вернуть строку для ответа."""
+        with state.lock:
+            pending = state.pending_draft
+            if pending is None:
+                return ""
+            _, document_id, amount = pending
+            state.pending_draft = None
+        write_event(
+            AuditEvent(
+                event=EventType.CONFIRMATION_EXPIRED,
+                actor="user",
+                session_id=session_id,
+                client_id=state.client_id,
+                document_id=document_id,
+                amount=f"{amount:.2f}",
+                details={"reason": "other_message"},
+            )
+        )
+        return f"Платёж не отправлен: вы не подтвердили черновик №{document_id}."
 
     def explain(self, session_id: str) -> AgentResponse:
         """Простое объяснение по trace последнего сценария (шаблон, без LLM). Полная версия — L-10."""
@@ -265,11 +452,21 @@ class BankAgent:
     # ---------- Состояние и понимание ----------
 
     def _state(self, session_id: str, client_id: int) -> SessionState:
-        state = self._sessions.get(session_id)
-        if state is None or state.client_id != client_id:
-            state = SessionState(client_id=client_id)
-            self._sessions[session_id] = state
-        return state
+        with self._sessions_lock:
+            state = self._sessions.get(session_id)
+            if state is None or state.client_id != client_id:
+                state = SessionState(client_id=client_id)
+                self._sessions[session_id] = state
+            return state
+
+    @staticmethod
+    def _account_choice(state: SessionState, plain: str) -> str | None:
+        """Ответ на вопрос «на какой счёт отправить?» → выбранный счёт или None."""
+        if state.awaiting != "account" or state.awaiting_intent is None:
+            return None
+        from agent.payments import choose_account
+
+        return choose_account(plain, state.account_options, state.account_past)
 
     def _understand(self, state: SessionState, message: str, plain: str, ctx: Context) -> tuple[Intent, str]:
         """Вернуть (намерение, источник разбора). Учитывает контекст диалога."""
@@ -282,7 +479,12 @@ class BankAgent:
         if last is not None and last.type == IntentType.FIND_PAYMENT and plain in OTHER_CP_PHRASES:
             return last.model_copy(update={"counterparty": None}), "context"
 
-        intent = parse_intent(message, counterparties=ctx.names, llm=self._llm)
+        intent = parse_intent(
+            message, counterparties=ctx.names, pending_draft=state.pending_draft is not None, llm=self._llm
+        )
+        if intent.type == IntentType.REPEAT_PAYMENT and not intent.counterparty and "этот" in plain:
+            if last is not None and last.counterparty:  # «Повтори этот платёж» после поиска
+                intent = intent.model_copy(update={"counterparty": last.counterparty})
         pending = state.awaiting_intent
         if state.awaiting == "counterparty" and pending is not None:
             same_without_cp = intent.type == pending.type and not intent.counterparty
@@ -327,9 +529,19 @@ class BankAgent:
     # ---------- Маршрутизация ----------
 
     def _dispatch(
-        self, state: SessionState, bank: BankClient, ctx: Context, intent: Intent, trace: Trace
+        self,
+        state: SessionState,
+        bank: BankClient,
+        ctx: Context,
+        intent: Intent,
+        trace: Trace,
+        account_choice: str | None = None,
     ) -> AgentResponse:
         kind = intent.type
+        if kind == IntentType.REPEAT_PAYMENT:
+            from agent.payments import repeat_payment  # здесь, чтобы не было цикла импорта core <-> payments
+
+            return repeat_payment(self, state, bank, ctx, intent, trace, account_choice)
         if kind == IntentType.FIND_PAYMENT:
             return self._find_payment(state, bank, ctx, intent, trace)
         if kind == IntentType.BALANCE:
@@ -339,7 +551,7 @@ class BankAgent:
             return AgentResponse(
                 kind=ResponseKind.CLARIFICATION, text=CAPABILITIES, suggestions=list(CAPABILITY_EXAMPLES)
             )
-        # TODO: REPEAT_PAYMENT — L-05, NEW_PAYMENT — L-05/L-06, FORECAST — L-07/L-08, CONFIRM_YES/NO — L-06.
+        # TODO: NEW_PAYMENT — L-07, FORECAST — L-08.
         trace.add(StepKind.INTENT, f"Понял запрос: {kind.value}", "Этот сценарий ещё не готов.", Basis.USER)
         return AgentResponse(
             kind=ResponseKind.ANSWER, text="Этот сценарий скоро появится.", suggestions=list(CAPABILITY_EXAMPLES[:1])
@@ -522,17 +734,25 @@ class BankAgent:
 
     # ---------- Ошибки банка (основа L-09) ----------
 
-    def _bank_error(self, state: SessionState, intent: Intent, err: BankError, trace: Trace) -> AgentResponse:
+    def _bank_error(
+        self, state: SessionState, intent: Intent, err: BankError, trace: Trace, call: CallInfo | None = None
+    ) -> AgentResponse:
         what, effect = {
             IntentType.BALANCE: ("получить остаток по счетам", "не могу назвать сумму"),
             IntentType.FIND_PAYMENT: ("получить историю платежей", "не могу найти платёж"),
         }.get(intent.type, ("получить данные из банка", "не могу выполнить запрос"))
+        method = call.method if call is not None and call.path == err.path else "GET"
+        if intent.type == IntentType.REPEAT_PAYMENT:
+            what, effect = {
+                "POST": ("создать черновик платежа", "платёж не подготовлен"),
+                "PATCH": ("заполнить реквизиты черновика", "платёж не подготовлен"),
+            }.get(method, ("получить данные для повтора платежа", "не могу подготовить платёж"))
         trace.add(
             StepKind.ERROR,
             "Банк вернул ошибку",
             f"{err.human_message} (HTTP {err.status})",
             Basis.FACT,
-            source=f"GET {err.path}",
+            source=f"{method} {err.path}",
             http_status=err.status,
         )
         suggestions: list[str] = []
