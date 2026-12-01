@@ -147,6 +147,7 @@
 > (D-004 в docs/decisions.md): «Документы → ошибка 500» (POST /bank/_admin/faults
 > {"path_contains":"/documents","method":"GET","status":500,"times":1,"mode":"error"}), «Документы → пустой ответ»
 > (mode empty), «Баланс → тайм-аут» (path_contains "/balance", mode timeout), «Сбросить всё» (POST /bank/_admin/reset).
+> Ещё кнопка «Следующий платёж банк отклонит» (POST /bank/_admin/reject-next {"reason":"Неверный БИК банка получателя"}, D-013).
 > Список активных сбоев — GET /bank/_admin/faults после каждого нажатия. Банк не запущен — понятное сообщение.
 
 **Проверка (`uv run tasks.py dev --real`):**
