@@ -6,6 +6,9 @@ import { formatMoney, last4, shortClientName, sumByCurrency } from '../utils/for
 
 type OpsTab = 'all' | 'in' | 'out'
 
+// В «Операциях по счетам» показываем только подписанные/проведённые платежи (17020 Принят банком, 17041 Исполнен).
+const ACCOUNT_OPERATION_STATUSES = new Set([17020, 17041])
+
 interface Props {
   client: ClientInfo | null
   clients: ClientInfo[]
@@ -57,6 +60,7 @@ export function HomeScreen({ client, clients, clientId, onSelectClient, onOpenAs
     if (opsTab === 'in') return []
     const groups: { date: string; items: DocumentSummary[] }[] = []
     for (const doc of docs) {
+      if (!ACCOUNT_OPERATION_STATUSES.has(doc.status_id)) continue
       const dateKey = doc.date ?? 'Без даты'
       const last = groups[groups.length - 1]
       if (last && last.date === dateKey) {
