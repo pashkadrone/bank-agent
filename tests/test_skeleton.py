@@ -12,7 +12,7 @@ from contracts.bank import Balance, Client, Counterparty, Document
 from mock_bank.app import app
 
 FIX = Path(__file__).resolve().parent.parent / "data" / "fixtures"
-bank = TestClient(app)
+bank = TestClient(app, headers={"Authorization": "Bearer demo-token", "X-Request-ID": "test"})
 
 
 def test_fixtures_match_contracts():
