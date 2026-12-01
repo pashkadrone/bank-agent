@@ -15,6 +15,10 @@ const QUICK_EXAMPLES = [
   'Переведи денег',
 ]
 
+function isExplainSuggestion(text: string): boolean {
+  return text.trim().toLowerCase().replace(/[?!.]+$/g, '') === 'почему ты так решил'
+}
+
 interface Props {
   chat: AssistantChatState
   onBack: () => void
@@ -90,9 +94,13 @@ export function AssistantScreen({ chat, onBack }: Props) {
           const kind = m.kind ?? m.response?.kind
           const isClarification = m.role === 'assistant' && kind === 'clarification'
           const isError = m.role === 'assistant' && kind === 'error'
-          const suggestions = m.response?.suggestions ?? []
+          const rawSuggestions = m.response?.suggestions ?? []
           const trace = m.response?.trace ?? []
           const showExplainChip = index === lastAssistantIndex
+          const suggestions = rawSuggestions.filter(
+            (item, idx) =>
+              rawSuggestions.indexOf(item) === idx && !(showExplainChip && isExplainSuggestion(item)),
+          )
 
           return (
             <div key={m.id} className={`msg ${m.role}`}>
@@ -132,7 +140,9 @@ export function AssistantScreen({ chat, onBack }: Props) {
                       type="button"
                       className="suggestion-chip"
                       disabled={chat.busy}
-                      onClick={() => chat.send(suggestion)}
+                      onClick={() =>
+                        isExplainSuggestion(suggestion) ? chat.explain() : chat.send(suggestion)
+                      }
                     >
                       {suggestion}
                     </button>

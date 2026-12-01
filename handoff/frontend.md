@@ -11,13 +11,11 @@
 - **`uv run tasks.py check`:** зелёный (ruff, 344 pytest, eslint, tsc + vite build)
 
 ## Что сделано в последней сессии
-- В ветку `frontend` слит `origin/main` (включая `B-07`, `B-12`, `L-13`, `L-14`, обновлённые `contracts/agent.py` и `contracts/audit.py`), выполнена синхронизация `uv sync`.
-- Обновлены `web/src/types.ts` (`OtpChallenge`, `TranscriptionResult`, `otp_required`, новые `AuditEventType`: `otp_sent`, `otp_failed`, `voice_transcribed`), `web/src/api.ts` (`confirm(..., otp?)`, `transcribe(blob)`), `AuditLogView.tsx` и `scripts/demo_audit.py` (покрыты все 17 типов `EventType`).
-- **F-13 (`web/src/components/VoiceRecorderButton.tsx`, `VoiceRecorderButton.css`, `AssistantScreen.tsx`):**
-  - Круглая кнопка 🎤 рядом с полем ввода: запись через `MediaRecorder` с красной пульсацией и таймером (до 60 с), отправка в `POST /api/transcribe` (`FormData`, поле `file`), статус «Распознаю…», подстановка распознанного текста в поле ввода без автоотправки, понятные сообщения при отказе микрофона или ошибке сервера.
-- **F-14 (`web/src/components/OtpSheet.tsx`, `OtpSheet.css`, `useAssistantChat.ts`, `AssistantScreen.tsx`):**
-  - При `kind == "otp_required"` сверху телефона на 5 с выезжает фейковое push-уведомление от «СберБизнес» с `demo_code` и суммой платежа; снизу открывается шторка «Подтверждение по SMS» с 6 ячейками (автопереход, Backspace, вставка из буфера), обратным отсчётом `expires_in`, счётчиком попыток, тряской и красной подсветкой при неверном коде, кнопками «Отправить код ещё раз» и «Отмена».
-  - Полный сценарий F-14 (`482913` push → `111111` красные ячейки и 2 попытки → `482913` «Платёж подписан…» и карточка «Отправлено») и живой F-08 (`POST /bank/_admin/faults` → `POST /bank/_admin/reset`) проверены в браузере с `OTP_ENABLED=1`.
+- Подтянут свежий `origin/main` (включая слияние фронта `L-12`, `L-15`, `B-14`).
+- Убран дубль кнопки «Почему ты так решил?» в `web/src/screens/AssistantScreen.tsx` (фильтрация дублей из `response.suggestions` + маршрутизация клика в `chat.explain()`).
+- Исправлена потеря цифр при быстром наборе и вставке в `web/src/components/OtpSheet.tsx`: синхронный `digitsRef`, снят `maxLength={1}`, единая раскладка 6 цифр `spreadDigits` для быстрого ввода (`delay: 0`), `onPaste` (включая строки с пробелами вроде `"482 913"`) и автозаполнения.
+- Сужена рамка телефона в `web/src/index.css` (`width: clamp(310px, calc((100dvh - 28px) * 0.455), 356px)`, `height: min(812px, calc(100dvh - 28px))`), чтобы на ноутбуке сохранялись пропорции смартфона (а не планшета) без обрезания UI.
+- Прогнаны `uv run tasks.py check` (**361 pytest** + ESLint + TypeScript + Vite) и проверка всех 3 правок в браузере.
 
 ## Проблемы и ограничения (что работает не так, как задумано)
 - В headless-webview нельзя кликнуть системный диалог разрешения микрофона, поэтому живую запись голоса F-13 нужно проверить 1 раз в обычном браузере (Chrome/Edge) на `http://localhost:5173`.
@@ -39,3 +37,4 @@
 | Ч22–Ч29 | F-06 + F-07 + F-08 | «Документы» + шторка «Действия», «Продукты», «Инфо» + «Журнал аудита» + `scripts/demo_audit.py`, «Режим жюри» (подтверждён вживую после влития B-07); `check` зелёный |
 | Ч29–Ч40 | F-09 + F-10 + F-11 | Таблица `docs/demo-script.md` (S1–S13), CSS-полировка и анимации всех экранов/шторок, презентация на 7 слайдов `presentation/index.html`; `check` зелёный |
 | Ч40+ | F-13 + F-14 | Кнопка микрофона 🎤 (`VoiceRecorderButton.tsx` + `/api/transcribe`), шторка SMS-кода (`OtpSheet.tsx` + push `482913` + 6 ячеек + таймер + shake); `check` зелёный (344 pytest) |
+| Ч41 | Правки после L-12 | Убран дубль «Почему ты так решил?», починен быстрый ввод/вставка 6 цифр в `OtpSheet`, сужены пропорции телефона до смартфонных; `check` зелёный (361 pytest) |
