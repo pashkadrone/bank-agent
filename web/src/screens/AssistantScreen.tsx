@@ -1,4 +1,4 @@
-// Чат с агентом — перенесён из App.tsx (задача F-01).
+// Чат с агентом — перенесён из App.tsx (задача F-01), подключён общий clientId (F-02).
 import { useState } from 'react'
 import { api } from '../api'
 import { DraftCard } from '../components/DraftCard'
@@ -10,13 +10,12 @@ interface Message {
   response?: AgentResponse
 }
 
-const CLIENT_ID = 2000000020 // TODO F-02: выбор клиента на Главной
-
 interface Props {
+  clientId: number
   onBack: () => void
 }
 
-export function AssistantScreen({ onBack }: Props) {
+export function AssistantScreen({ clientId, onBack }: Props) {
   const [sessionId] = useState(() => crypto.randomUUID())
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -40,7 +39,7 @@ export function AssistantScreen({ onBack }: Props) {
     const text = input.trim()
     if (!text || busy) return
     setInput('')
-    run(text, () => api.chat(sessionId, CLIENT_ID, text))
+    run(text, () => api.chat(sessionId, clientId, text))
   }
 
   function decide(draftId: string, approved: boolean) {
