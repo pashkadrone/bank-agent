@@ -16,13 +16,13 @@ bank = TestClient(app, headers={"Authorization": "Bearer demo-token", "X-Request
 
 
 def test_fixtures_match_contracts():
-    clients = [Client(**c) for c in json.loads((FIX / "clients.json").read_text())]
+    clients = [Client(**c) for c in json.loads((FIX / "clients.json").read_text(encoding="utf-8"))]
     assert len(clients) == 10
-    balances = [Balance(**b) for b in json.loads((FIX / "balances.json").read_text())]
+    balances = [Balance(**b) for b in json.loads((FIX / "balances.json").read_text(encoding="utf-8"))]
     assert all("." in b.balance for b in balances)
-    for cps in json.loads((FIX / "counterparties.json").read_text()).values():
+    for cps in json.loads((FIX / "counterparties.json").read_text(encoding="utf-8")).values():
         [Counterparty(**c) for c in cps]
-    docs = json.loads((FIX / "documents.json").read_text())
+    docs = json.loads((FIX / "documents.json").read_text(encoding="utf-8"))
     assert sum(len(v) for v in docs.values()) == 30
     for items in docs.values():
         [Document(**d) for d in items]
