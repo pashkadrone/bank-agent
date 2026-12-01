@@ -9,6 +9,9 @@ dependencies = [
     "pydantic>=2.9",
     "httpx>=0.27",
     "openai>=1.54",
+    "faster-whisper>=1.2.1",
+    "python-multipart>=0.0.34",
+    "av>=14,<17",
 ]
 
 [dependency-groups]
@@ -24,4 +27,8 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["scenario: приёмочный демо-сценарий (docs/demo-scenarios.md)"]
+addopts = "-m 'not llm'"  # LLM-тесты отдельно: uv run pytest -m llm
+markers = [
+    "scenario: приёмочный демо-сценарий (docs/demo-scenarios.md)",
+    "llm: тест с живой локальной LLM (Ollama), пропускается без неё",
+]

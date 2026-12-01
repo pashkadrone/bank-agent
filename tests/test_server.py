@@ -1,0 +1,101 @@
+"""Экраны сервера агента берут данные из mock-банка (а не из фикстур) + прогрев моделей."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import mock_bank.app as mock_app
+from agent import server
+from agent.bank_client import BankClient
+
+CLIENT = 2000000020
+ACCOUNT = "BY02BPSB30121962750139330010"
+api = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def bank(monkeypatch: pytest.MonkeyPatch) -> BankClient:
+    mock_app.reset_state()
+    http = TestClient(mock_app.app)
+    monkeypatch.setattr(server, "bank_factory", lambda cid: BankClient(cid, session_id="ui", http=http))
+    return BankClient(CLIENT, session_id="test", http=http)
+
+
+def _balance(client_id: int = CLIENT, account: str = ACCOUNT) -> Decimal:
+    clients = api.get("/api/clients").json()
+    accounts = next(c for c in clients if c["id"] == client_id)["accounts"]
+    return Decimal(next(a["balance"] for a in accounts if a["accountNumber"] == account))
+
+
+def test_documents_from_bank() -> None:
+    docs = api.get("/api/documents", params={"client_id": CLIENT}).json()
+    assert len(docs) == 6
+    assert docs[0]["date"] == "18.11.2026" and docs[0]["amount"] == "6750.80"
+
+
+def test_signed_payment_visible_on_screens(bank: BankClient) -> None:
+    before = _balance()
+    doc_id = bank.create_document()
+    bank.patch_document(
+        doc_id,
+        {
+            "COMMON_COLUMNS_CUSTOMER_ACCOUNT": ACCOUNT,
+            "COMMON_COLUMNS_AMOUNT": "100.00",
+            "PAYMENT_PURPOSE": "Оплата",
+            "COMMON_COLUMNS_CONTRAGENT": "ООО АСТРА",
+            "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER": "200000100",
+            "COMMON_COLUMNS_CONTRAGENT_ACCOUNT": "BY02BPSB30121962750139330000",
+        },
+    )
+    bank.sign_document(doc_id)
+
+    docs = api.get("/api/documents", params={"client_id": CLIENT}).json()
+    assert len(docs) == 7
+    new = next(d for d in docs if d["id"] == doc_id)
+    assert new["status_name"] == "Принят банком" and new["amount"] == "100.00"
+    assert _balance() == before - Decimal("100.00")
+
+
+def test_clients_have_names_and_accounts() -> None:
+    clients = api.get("/api/clients").json()
+    vasin = next(c for c in clients if c["id"] == CLIENT)
+    assert [a["balance"] for a in vasin["accounts"]] == ["24950.00", "19830.00"]
+    assert all(c["name"] for c in clients)
+
+
+def _down_factory(client_id: int) -> BankClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    http = httpx.Client(base_url="http://bank.invalid", transport=httpx.MockTransport(handler))
+    return BankClient(client_id, session_id="ui", http=http)
+
+
+def test_bank_down_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "bank_factory", _down_factory)
+    for r in (api.get("/api/documents", params={"client_id": CLIENT}), api.get("/api/clients")):
+        assert r.status_code == 503
+        assert r.json()["detail"].startswith("Банк недоступен: ")
+
+
+def test_one_failing_client_does_not_break_clients(monkeypatch: pytest.MonkeyPatch, bank: BankClient) -> None:
+    good = server.bank_factory
+
+    def factory(client_id: int) -> BankClient:
+        return _down_factory(client_id) if client_id == CLIENT else good(client_id)
+
+    monkeypatch.setattr(server, "bank_factory", factory)
+    r = api.get("/api/clients")
+    assert r.status_code == 200
+    assert next(c for c in r.json() if c["id"] == CLIENT)["accounts"] == []
+
+
+def test_health_has_warmup() -> None:
+    body = api.get("/api/health").json()
+    assert body["status"] == "ok" and "agent" in body
+    assert set(body["warmup"]) == {"llm", "whisper"}
+    assert body["warmup"]["llm"] == "off"  # AGENT=fake — LLM не прогреваем

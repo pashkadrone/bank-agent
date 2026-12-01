@@ -64,10 +64,21 @@ class PaymentDraft(BaseModel):
     warnings: list[str] = Field(default_factory=list)  # напр. «счёт отличается от справочника»
 
 
+class OtpChallenge(BaseModel):
+    """SMS-код для подписи платежа (D-011). Сейчас заглушка: код показывается фейковым push-уведомлением."""
+
+    draft_id: str
+    phone_masked: str  # «+375 33 ***-**-52»
+    expires_in: int  # секунд
+    attempts_left: int
+    demo_code: str | None = None  # ТОЛЬКО для демо (имитация SMS на экране); в реальной SMS — None
+
+
 class ResponseKind(StrEnum):
     ANSWER = "answer"  # обычный ответ / результат
     CLARIFICATION = "clarification"  # агенту не хватает параметров, задан вопрос
     CONFIRMATION_REQUIRED = "confirmation_required"  # показан черновик, ждём «да/нет»
+    OTP_REQUIRED = "otp_required"  # «да» получено, отправлен SMS-код — ждём код (D-011)
     ERROR = "error"  # что-то пошло не так, объяснено человеческим языком
 
 
@@ -76,6 +87,7 @@ class AgentResponse(BaseModel):
     text: str  # что показать в чате (markdown)
     trace: list[TraceStep] = Field(default_factory=list)
     draft: PaymentDraft | None = None  # заполнено, если kind == CONFIRMATION_REQUIRED
+    otp: OtpChallenge | None = None  # заполнено, если kind == OTP_REQUIRED
     suggestions: list[str] = Field(default_factory=list)  # кнопки-подсказки: «Изменить период» и т.п.
     request_id: str | None = None  # id для поиска в audit.jsonl
 
@@ -87,9 +99,10 @@ class AgentProtocol(Protocol):
         """Обработать сообщение пользователя."""
         ...
 
-    def confirm(self, session_id: str, draft_id: str, approved: bool) -> AgentResponse:
+    def confirm(self, session_id: str, draft_id: str, approved: bool, otp: str | None = None) -> AgentResponse:
         """Пользователь нажал «Подтвердить» (approved=True) или «Отмена» (False).
-        Подпись в банк уходит ТОЛЬКО отсюда и только при approved=True."""
+        D-011: approved=True без otp → отправка SMS-кода, ответ OTP_REQUIRED; approved=True с otp → подпись.
+        Подпись в банк уходит ТОЛЬКО отсюда и только при approved=True с кодом."""
         ...
 
     def explain(self, session_id: str) -> AgentResponse:

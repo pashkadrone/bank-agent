@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
+import os
+
 from contracts.agent import (
     AgentResponse,
     Basis,
+    OtpChallenge,
     PaymentDraft,
     ResponseKind,
     StepKind,
@@ -64,7 +67,34 @@ class FakeAgent:
         self._last[session_id] = resp
         return resp
 
-    def confirm(self, session_id: str, draft_id: str, approved: bool) -> AgentResponse:
+    def confirm(self, session_id: str, draft_id: str, approved: bool, otp: str | None = None) -> AgentResponse:
+        otp_on = os.environ.get("OTP_ENABLED") == "1"  # D-011: SMS-шаг включается флагом, пока он не готов везде
+        if approved and otp is None and otp_on:  # шаг 1 — «отправляем SMS»
+            resp = AgentResponse(
+                kind=ResponseKind.OTP_REQUIRED,
+                text="Отправил SMS с кодом на +375 33 ***-**-52. Введите код из 6 цифр.",
+                otp=OtpChallenge(
+                    draft_id=draft_id,
+                    phone_masked="+375 33 ***-**-52",
+                    expires_in=120,
+                    attempts_left=3,
+                    demo_code="482913",
+                ),  # fmt: skip
+            )
+            self._last[session_id] = resp
+            return resp
+        if approved and otp_on and otp != "482913":
+            return AgentResponse(
+                kind=ResponseKind.OTP_REQUIRED,
+                text="Неверный код. Осталось попыток: 2.",
+                otp=OtpChallenge(
+                    draft_id=draft_id,
+                    phone_masked="+375 33 ***-**-52",
+                    expires_in=120,
+                    attempts_left=2,
+                    demo_code="482913",
+                ),  # fmt: skip
+            )
         if not approved:
             resp = AgentResponse(
                 kind=ResponseKind.ANSWER,

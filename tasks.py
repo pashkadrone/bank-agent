@@ -13,6 +13,7 @@
   fixtures    пересобрать data/fixtures из data/raw
   types       TypeScript-типы из API агента (агент должен быть запущен)
   llm         скачать локальную модель в Ollama
+  whisper     скачать модель распознавания речи (голосовой ввод), один раз
   reset-log   очистить logs/audit.jsonl
 
   --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
@@ -145,7 +146,12 @@ def main() -> None:
     elif cmd == "types":
         run([npm(), "run", "gen:types"], cwd=WEB)
     elif cmd == "llm":
-        run(["ollama", "pull", os.environ.get("LLM_MODEL", "qwen2.5:7b-instruct")])
+        run(["ollama", "pull", os.environ.get("LLM_MODEL", "eriktonon/qwen3.8-uncensored")])
+    elif cmd == "whisper":
+        from agent import speech
+
+        print("Загружаю модель Whisper (при первом запуске скачивается)…", flush=True)
+        print(f"✓ Модель Whisper {speech.preload()} готова")
     elif cmd == "reset-log":
         (ROOT / "logs" / "audit.jsonl").unlink(missing_ok=True)
         print("Журнал очищен.")
