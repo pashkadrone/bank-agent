@@ -5,10 +5,11 @@
   inset: 0;
   z-index: 40;
   background: rgba(15, 23, 28, 0.52);
+  backdrop-filter: blur(2px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  animation: draft-backdrop-in 0.18s ease-out;
+  animation: draft-backdrop-in 180ms ease-out both;
 }
 
 @keyframes draft-backdrop-in {
@@ -27,14 +28,14 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.24);
-  animation: draft-sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: var(--shadow-sheet);
+  animation: draft-sheet-up 220ms var(--ease-smooth) both;
 }
 
 @keyframes draft-sheet-up {
   from {
-    transform: translateY(24px);
-    opacity: 0.92;
+    transform: translateY(28px);
+    opacity: 0.88;
   }
   to {
     transform: translateY(0);
@@ -75,10 +76,26 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 59, 69, 0.18) transparent;
+}
+
+.draft-sheet-body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.draft-sheet-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.draft-sheet-body::-webkit-scrollbar-thumb {
+  background: rgba(15, 59, 69, 0.18);
+  border-radius: 999px;
 }
 
 .draft-sheet-hero {
   background: var(--surface-muted);
+  border: 1px solid rgba(15, 59, 69, 0.05);
   border-radius: 16px;
   padding: 14px 16px;
   display: flex;
@@ -202,15 +219,20 @@
   font-family: inherit;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(33, 161, 154, 0.28);
-  transition: background 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.12s ease,
+    opacity 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .draft-btn-approve:hover:not(:disabled) {
   background: var(--accent-dark);
+  box-shadow: 0 6px 18px rgba(16, 127, 140, 0.32);
 }
 
 .draft-btn-approve:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: scale(0.985);
 }
 
 .draft-btn-approve:disabled {
@@ -230,12 +252,20 @@
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    transform 0.12s ease;
 }
 
 .draft-btn-cancel:hover:not(:disabled) {
   background: var(--surface-muted);
   color: var(--text);
+}
+
+.draft-btn-cancel:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .draft-btn-cancel:disabled {
@@ -247,12 +277,12 @@
 .draft-card {
   background: var(--surface);
   border: 1px solid #e3e8ec;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: 0 2px 8px rgba(15, 59, 69, 0.05);
+  box-shadow: var(--shadow-card);
 }
 
 .draft-card-top {

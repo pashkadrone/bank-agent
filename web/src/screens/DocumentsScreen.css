@@ -9,6 +9,7 @@
     radial-gradient(90% 35% at 15% 40%, rgba(255, 224, 214, 0.24) 0%, rgba(255, 224, 214, 0) 70%),
     radial-gradient(80% 35% at 88% 72%, rgba(196, 238, 228, 0.28) 0%, rgba(196, 238, 228, 0) 72%),
     var(--surface-muted);
+  animation: screen-enter 180ms var(--ease-smooth) both;
 }
 
 /* Верхняя шапка + строка чипсов */
@@ -16,8 +17,9 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  background: rgba(242, 244, 245, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(242, 244, 245, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(15, 59, 69, 0.04);
   padding: 12px 0 10px;
   display: flex;
   flex-direction: column;
@@ -52,11 +54,15 @@
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .docs-filter-btn:hover {
   background: rgba(26, 26, 26, 0.06);
+}
+
+.docs-filter-btn:active {
+  transform: scale(0.95);
 }
 
 .docs-filter-btn.has-filter {
@@ -90,19 +96,27 @@
   font-family: inherit;
   line-height: 1.25;
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(15, 59, 69, 0.06);
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--shadow-chip);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 
 .docs-chip:hover:not(.active) {
   background: #f8fafb;
 }
 
+.docs-chip:active {
+  transform: scale(0.985);
+}
+
 .docs-chip.active {
   background: var(--tabbar);
   color: var(--surface);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(28, 28, 30, 0.18);
+  box-shadow: 0 2px 8px rgba(28, 28, 30, 0.2);
 }
 
 /* Список документов по датам */
@@ -131,8 +145,8 @@
 /* Карточка документа */
 .docs-card {
   width: 100%;
-  border: 0;
-  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
   background: var(--surface);
   padding: 14px 16px;
   text-align: left;
@@ -142,16 +156,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  box-shadow: 0 2px 10px rgba(15, 59, 69, 0.05);
+  box-shadow: var(--shadow-card);
   transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .docs-card:hover {
-  box-shadow: 0 4px 14px rgba(15, 59, 69, 0.09);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .docs-card:active {
-  transform: scale(0.99);
+  transform: scale(0.985);
   background: #fafcfd;
 }
 
@@ -239,9 +253,10 @@
 .docs-state-error {
   color: var(--text);
   background: var(--surface);
-  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
   padding: 18px 16px;
-  box-shadow: 0 2px 10px rgba(15, 59, 69, 0.06);
+  box-shadow: var(--shadow-card);
   max-width: 320px;
 }
 
@@ -262,11 +277,15 @@
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, transform 0.12s ease;
 }
 
 .docs-retry-btn:hover {
   background: var(--accent-dark);
+}
+
+.docs-retry-btn:active {
+  transform: scale(0.985);
 }
 
 /* Нижняя шторка «Действия» внутри .phone-screen */
@@ -275,10 +294,11 @@
   inset: 0;
   z-index: 40;
   background: rgba(15, 23, 28, 0.48);
+  backdrop-filter: blur(2px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  animation: docs-fade-in 0.16s ease-out;
+  animation: docs-fade-in 180ms ease-out both;
 }
 
 .docs-sheet-panel {
@@ -287,8 +307,8 @@
   padding: 10px 0 18px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
-  animation: docs-sheet-up 0.2s ease-out;
+  box-shadow: var(--shadow-sheet);
+  animation: docs-sheet-up 220ms var(--ease-smooth) both;
 }
 
 .docs-sheet-handle {
@@ -305,6 +325,7 @@
   padding: 4px 20px 10px;
   font-size: 18px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
@@ -328,7 +349,7 @@
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
 
 .docs-sheet-item:first-child {
@@ -341,6 +362,7 @@
 
 .docs-sheet-item:active {
   background: #e9edf0;
+  transform: scale(0.985);
 }
 
 .docs-sheet-icon {
@@ -378,7 +400,7 @@
   text-align: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   pointer-events: none;
-  animation: docs-toast-in 0.18s ease-out;
+  animation: docs-toast-in 180ms var(--ease-smooth) both;
 }
 
 @keyframes docs-fade-in {

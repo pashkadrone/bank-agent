@@ -4,10 +4,10 @@
   max-width: 100%;
   min-width: 0;
   background: var(--surface);
-  border: 1px solid #e1e6ea;
-  border-radius: 14px;
+  border: 1px solid rgba(15, 59, 69, 0.08);
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 1px 6px rgba(15, 59, 69, 0.05);
+  box-shadow: var(--shadow-card);
 }
 
 .trace-toggle {
@@ -26,12 +26,16 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .trace-toggle:hover {
   background: rgba(33, 161, 154, 0.06);
   color: var(--accent);
+}
+
+.trace-toggle:active {
+  transform: scale(0.985);
 }
 
 .trace-toggle:focus-visible {
@@ -49,6 +53,7 @@
   flex-shrink: 0;
   font-size: 12px;
   color: var(--text-muted);
+  transition: transform 0.18s ease, color 0.15s ease;
 }
 
 .trace-list {
@@ -60,12 +65,25 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  animation: trace-reveal 160ms var(--ease-smooth) both;
+}
+
+@keyframes trace-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .trace-step {
   min-width: 0;
   padding: 8px 9px;
   border-radius: 10px;
+  border: 1px solid rgba(15, 59, 69, 0.04);
   background: var(--surface-muted);
   display: flex;
   flex-direction: column;
@@ -233,4 +251,20 @@
   max-height: 180px;
   overflow: auto;
   white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 59, 69, 0.18) transparent;
+}
+
+.trace-data pre::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.trace-data pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.trace-data pre::-webkit-scrollbar-thumb {
+  background: rgba(15, 59, 69, 0.18);
+  border-radius: 999px;
 }
