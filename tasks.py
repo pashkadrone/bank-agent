@@ -17,7 +17,8 @@
   reset-log   очистить logs/audit.jsonl
 
   --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
-  --lan       открыть интерфейс для локальной сети (коллеги/жюри заходят на http://<IP этого компьютера>:5173)
+  --lan       открыть интерфейс для сети по https (заходить на https://<IP этого компьютера>:5173, предупреждение
+              браузера о сертификате — «Дополнительно → Перейти»; https нужен для микрофона)
 """
 
 from __future__ import annotations
@@ -63,6 +64,18 @@ def _stop(*_: object) -> None:
 LAN = False  # --lan: интерфейс доступен из локальной сети
 
 
+def lan_ip() -> str:
+    """IP этого компьютера в локальной сети (UDP-сокет ничего не отправляет, только выбирает интерфейс)."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+        except OSError:
+            return "<IP>"
+
+
 def start_all() -> None:
     # Ctrl+C и закрытие окна терминала одинаково останавливают все три процесса.
     signal.signal(signal.SIGINT, _stop)
@@ -70,9 +83,15 @@ def start_all() -> None:
     procs = [
         subprocess.Popen(uvicorn("mock_bank.app:app", 8000), cwd=ROOT),
         subprocess.Popen(uvicorn("agent.server:app", 8001), cwd=ROOT),
-        subprocess.Popen([npm(), "run", "dev", *(["--", "--host"] if LAN else [])], cwd=WEB),
+        subprocess.Popen(
+            [npm(), "run", "dev", *(["--", "--host"] if LAN else [])],
+            cwd=WEB,
+            env={**os.environ, "LAN_HTTPS": "1"} if LAN else None,
+        ),
     ]
     print(f"\n✓ Запущено (агент: {os.environ['AGENT']}). Интерфейс: http://localhost:5173   Остановить: Ctrl+C\n")
+    if LAN:
+        print(f"  По сети: https://{lan_ip()}:5173  (предупреждение о сертификате → «Дополнительно» → «Перейти»)\n")
     try:
         while all(p.poll() is None for p in procs):
             time.sleep(0.5)
