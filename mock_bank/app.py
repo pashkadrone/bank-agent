@@ -140,7 +140,10 @@ class FaultSpec(BaseModel):
 
 
 def find_fault(request: Request) -> dict | None:
-    """Первый активный сбой, подходящий под метод и путь запроса."""
+    """Первый активный сбой, подходящий под метод и путь запроса.
+    Запросы экранов интерфейса (X-Demo-Source: ui) сбои не получают: иначе «Главная» съест сбой, назначенный агенту."""
+    if request.headers.get("X-Demo-Source") == "ui":
+        return None
     for fault in FAULTS:
         method_ok = fault["method"] is None or fault["method"] == request.method
         if method_ok and fault["path_contains"] in request.url.path:

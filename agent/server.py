@@ -33,7 +33,7 @@ UI_SESSION = "ui"  # session_id для вызовов банка от экран
 
 
 def _ui_bank(client_id: int) -> BankClient:
-    return BankClient(client_id, session_id=UI_SESSION)
+    return BankClient(client_id, session_id=UI_SESSION, ui=True)
 
 
 # Фабрика клиента банка: тесты подменяют её на BankClient(..., http=TestClient(mock_bank.app.app)).

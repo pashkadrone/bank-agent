@@ -97,6 +97,9 @@ class BankError(Exception):
         return self.status in RETRYABLE
 
 
+UI_SOURCE_HEADER = "X-Demo-Source"  # D-004: запросы экранов не расходуют демо-сбои — они предназначены агенту
+
+
 class BankClient:
     def __init__(
         self,
@@ -105,9 +108,11 @@ class BankClient:
         session_id: str | None = None,
         base_url: str | None = None,
         http: httpx.Client | None = None,
+        ui: bool = False,
     ) -> None:
         self.client_id = client_id
         self.session_id = session_id
+        self.ui = ui  # запрос от экрана интерфейса, не от агента: демо-сбои mock-банка его не трогают (D-004)
         self._http = http or httpx.Client(
             base_url=base_url or os.environ.get("BANK_URL", DEFAULT_BANK_URL), timeout=TIMEOUT_S
         )
@@ -133,6 +138,8 @@ class BankClient:
             "X-Client-Id": str(self.client_id),
             "X-Request-ID": request_id,
         }
+        if self.ui:
+            headers[UI_SOURCE_HEADER] = "ui"
         if idempotent:
             headers["X-Idempotency-Key"] = idempotency_key or str(uuid.uuid4())
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}

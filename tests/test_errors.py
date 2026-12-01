@@ -277,3 +277,18 @@ def test_failure_table():
     assert describe_failure("GET", "/api/v1/accounts/BY1/balance", IntentType.BALANCE).action.startswith("проверить")
     assert describe_failure("GET", "/api/v1/clients/1", IntentType.FORECAST).action == "получить данные клиента"
     assert describe_failure("GET", "/zzz", IntentType.FIND_PAYMENT).key == "other"
+
+
+def test_ui_screen_requests_do_not_consume_demo_faults(tmp_path, monkeypatch):
+    """D-004: сбой из режима жюри предназначен агенту — экран «Главная» не должен его съесть."""
+    from agent.bank_client import BankClient, BankError
+    from mock_bank import app as mb
+
+    monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    mb.reset_state()
+    http = TestClient(mb.app)
+    assert http.post("/_admin/faults", json={"path_contains": "/documents", "status": 500}).status_code == 201
+    BankClient(2000000020, session_id="ui", http=http, ui=True).get_documents()  # экран — без сбоя
+    with pytest.raises(BankError) as exc:
+        BankClient(2000000020, session_id="s", http=http).get_documents()  # агент — получает сбой
+    assert exc.value.status == 500
