@@ -5,7 +5,7 @@
 export type StepKind =
   | 'intent' | 'clarify' | 'api_call' | 'validation' | 'calculation' | 'decision' | 'confirmation' | 'error'
 export type Basis = 'fact' | 'assumption' | 'gap' | 'user'
-export type ResponseKind = 'answer' | 'clarification' | 'confirmation_required' | 'error'
+export type ResponseKind = 'answer' | 'clarification' | 'confirmation_required' | 'otp_required' | 'error'
 
 export interface TraceStep {
   n: number
@@ -33,13 +33,28 @@ export interface PaymentDraft {
   warnings: string[]
 }
 
+export interface OtpChallenge {
+  draft_id: string
+  phone_masked: string
+  expires_in: number
+  attempts_left: number
+  demo_code: string | null
+}
+
 export interface AgentResponse {
   kind: ResponseKind
   text: string
   trace: TraceStep[]
   draft: PaymentDraft | null
+  otp?: OtpChallenge | null
   suggestions: string[]
   request_id: string | null
+}
+
+export interface TranscriptionResult {
+  text: string
+  duration_s: number
+  model: string
 }
 
 export interface ClientInfo {
@@ -72,10 +87,13 @@ export type AuditEventType =
   | 'confirmation_granted'
   | 'confirmation_denied'
   | 'confirmation_expired'
+  | 'otp_sent'
+  | 'otp_failed'
   | 'payment_signed'
   | 'payment_blocked'
   | 'forecast'
   | 'fault_injected'
+  | 'voice_transcribed'
 
 export interface AuditEvent {
   ts: string

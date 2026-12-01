@@ -1467,13 +1467,31 @@ body,
   margin-top: 10px;
 }
 
-.chat-input-bar {
+.chat-composer {
   display: flex;
-  gap: 8px;
-  padding: 8px 12px 10px;
+  flex-direction: column;
   background: var(--surface);
   border-top: 1px solid #e6eaed;
   flex-shrink: 0;
+}
+
+.chat-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: var(--surface);
+}
+
+.voice-feedback {
+  padding: 0 12px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-dark);
+}
+
+.voice-feedback--error {
+  color: var(--danger);
 }
 
 .chat-input-bar input {

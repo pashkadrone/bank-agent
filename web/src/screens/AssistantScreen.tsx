@@ -1,9 +1,11 @@
-// Экран чата с AI-помощником (задачи F-03, F-04, F-05).
-import { useEffect, useRef, useState } from 'react'
+// Экран чата с AI-помощником (задачи F-03, F-04, F-05, F-13, F-14).
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { DraftCard } from '../components/DraftCard'
 import { DraftSheet } from '../components/DraftSheet'
+import { OtpSheet } from '../components/OtpSheet'
 import { TraceView } from '../components/TraceView'
+import { VoiceRecorderButton } from '../components/VoiceRecorderButton'
 import type { AssistantChatState } from '../hooks/useAssistantChat'
 
 const QUICK_EXAMPLES = [
@@ -20,16 +22,31 @@ interface Props {
 
 export function AssistantScreen({ chat, onBack }: Props) {
   const [input, setInput] = useState('')
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [chat.messages.length, chat.busy])
 
+  const handleVoiceStatus = useCallback((status: string | null, error: string | null) => {
+    setVoiceStatus(status)
+    setVoiceError(error)
+  }, [])
+
+  const handleTranscribed = useCallback((text: string) => {
+    setVoiceError(null)
+    setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+    inputRef.current?.focus()
+  }, [])
+
   function handleSend() {
     const text = input.trim()
     if (!text || chat.busy) return
     setInput('')
+    setVoiceError(null)
     chat.send(text)
   }
 
@@ -103,12 +120,7 @@ export function AssistantScreen({ chat, onBack }: Props) {
                 )}
               </div>
 
-              {m.response?.draft && (
-                <DraftCard
-                  draft={m.response.draft}
-                  decision={chat.decisions[m.id]}
-                />
-              )}
+              {m.response?.draft && <DraftCard draft={m.response.draft} decision={chat.decisions[m.id]} />}
 
               {trace.length > 0 && <TraceView trace={trace} />}
 
@@ -172,17 +184,35 @@ export function AssistantScreen({ chat, onBack }: Props) {
         ))}
       </div>
 
-      <div className="chat-input-bar">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Напишите запрос помощнику…"
-          disabled={chat.busy}
-        />
-        <button type="button" className="btn-primary chat-send-btn" onClick={handleSend} disabled={chat.busy}>
-          Отправить
-        </button>
+      <div className="chat-composer">
+        <div className="chat-input-bar">
+          <VoiceRecorderButton
+            disabled={chat.busy}
+            onTranscribed={handleTranscribed}
+            onStatusChange={handleVoiceStatus}
+          />
+          <input
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            placeholder="Напишите запрос помощнику…"
+            disabled={chat.busy}
+          />
+          <button type="button" className="btn-primary chat-send-btn" onClick={handleSend} disabled={chat.busy}>
+            Отправить
+          </button>
+        </div>
+
+        {(voiceStatus || voiceError) && (
+          <div
+            className={`voice-feedback${voiceError ? ' voice-feedback--error' : ''}`}
+            role={voiceError ? 'alert' : 'status'}
+            aria-live="polite"
+          >
+            {voiceError ?? voiceStatus}
+          </div>
+        )}
       </div>
 
       <DraftSheet
@@ -191,9 +221,17 @@ export function AssistantScreen({ chat, onBack }: Props) {
         busy={chat.busy}
         onDecision={(approved) => {
           if (chat.pendingDraft) {
-            chat.decide(chat.pendingDraft.messageId, chat.pendingDraft.draft.draft_id, approved)
+            chat.decide(chat.pendingDraft.messageId, chat.pendingDraft.draft, approved)
           }
         }}
+      />
+
+      <OtpSheet
+        pendingOtp={chat.pendingOtp}
+        busy={chat.busy}
+        onSubmitCode={chat.submitOtp}
+        onResend={chat.resendOtp}
+        onCancel={chat.cancelOtp}
       />
     </section>
   )

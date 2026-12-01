@@ -15,10 +15,13 @@ const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
   'confirmation_granted',
   'confirmation_denied',
   'confirmation_expired',
+  'otp_sent',
+  'otp_failed',
   'payment_signed',
   'payment_blocked',
   'forecast',
   'fault_injected',
+  'voice_transcribed',
 ]
 
 const REFRESH_INTERVAL_MS = 3000
