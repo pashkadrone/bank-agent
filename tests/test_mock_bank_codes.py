@@ -70,7 +70,7 @@ def test_client_200_400_403_404():
 
 
 def test_counterparties_200_400_403_404():
-    assert len(bank.get(f"{CLIENT}/counterparties", headers=AUTH).json()) == 3
+    assert len(bank.get(f"{CLIENT}/counterparties", headers=AUTH).json()) == 4  # + ООО Дельта (B-18)
     assert bank.get("/api/v1/clients/abc/counterparties", headers=AUTH).status_code == 400
     r = bank.get(f"{CLIENT}/counterparties", headers={**AUTH, "X-Client-Id": "2000000021"})
     assert r.status_code == 403

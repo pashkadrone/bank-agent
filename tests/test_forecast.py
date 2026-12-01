@@ -220,3 +220,18 @@ def test_recipient_matched_by_name_without_unp():
     rec = {**load_scheduled(2000000020)[0], "unp": ""}
     r = forecast(balances, documents, TODAY, [rec])
     assert r.avg_daily_outflow == Decimal("1358.40")  # ООО Альфа исключена по названию
+
+
+def test_october_payment_does_not_affect_average():
+    # B-18: средний расход считается только по платежам текущего месяца; октябрьские (в т.ч. синтетические) не влияют.
+    balances, documents = load(2000000020)
+    synthetic = json.loads((FIX / "synthetic_documents.json").read_text(encoding="utf-8"))["2000000020"]
+    with_october = documents + [Document(**d) for d in synthetic]
+    base = forecast(balances, documents, TODAY)
+    r = forecast(balances, with_october, TODAY)
+    assert (r.avg_daily_outflow, r.expected_outflow, r.projected_end_balance) == (
+        base.avg_daily_outflow,
+        base.expected_outflow,
+        base.projected_end_balance,
+    )
+    assert any("текущего месяца (с 01.11.2026)" in a for a in r.assumptions)

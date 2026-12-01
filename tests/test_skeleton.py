@@ -38,7 +38,7 @@ def test_bank_client_and_404():
 def test_bank_documents():
     r = bank.get("/api/v1/clients/2000000020/documents")
     assert r.status_code == 200
-    assert len(r.json()) == 6
+    assert len(r.json()) == 8  # + 2 синтетических (B-18)
 
 
 def test_fake_agent_confirmation_flow():
@@ -68,7 +68,7 @@ def test_agent_http_api():
 
 def test_agent_documents_endpoint():
     docs = TestClient(agent_app).get("/api/documents", params={"client_id": 2000000020}).json()
-    assert len(docs) == 6
+    assert len(docs) == 8
     assert docs[0]["date"] == "18.11.2026" and docs[0]["amount"] == "6750.80"
 
 

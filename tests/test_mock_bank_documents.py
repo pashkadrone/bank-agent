@@ -21,6 +21,7 @@ def _date(doc: dict) -> datetime:
 
 def fixture_docs() -> list[dict]:
     docs = json.loads((FIXTURES / "documents.json").read_text(encoding="utf-8"))["2000000020"]
+    docs += json.loads((FIXTURES / "synthetic_documents.json").read_text(encoding="utf-8"))["2000000020"]  # B-18
     return sorted(docs, key=lambda d: (_date(d), d["id"]), reverse=True)
 
 
@@ -32,7 +33,7 @@ def ids(params: dict | None = None) -> list[int]:
 
 def test_no_filters_returns_all_newest_first():
     assert ids() == [d["id"] for d in fixture_docs()]
-    assert len(ids()) == 6
+    assert len(ids()) == 8
 
 
 def test_date_from():
@@ -49,7 +50,7 @@ def test_is_favorite():
     expected = [d["id"] for d in fixture_docs() if d["isFavorite"]]
     assert len(expected) == 2
     assert ids({"isFavorite": "true"}) == expected
-    assert len(ids({"isFavorite": "false"})) == 4
+    assert len(ids({"isFavorite": "false"})) == 6
 
 
 def test_limit_offset():
@@ -62,14 +63,14 @@ def test_offset_beyond_end_is_empty():
 
 
 def test_doc_type_and_status():
-    assert len(ids({"docType": "PAYDOCBY"})) == 6
+    assert len(ids({"docType": "PAYDOCBY"})) == 8
     assert ids({"docType": "XXX"}) == []
-    assert len(ids({"statusId": 17041})) == 6
+    assert len(ids({"statusId": 17041})) == 8
     assert ids({"statusId": 17001}) == []
 
 
 def test_empty_period_is_empty_list():
-    assert ids({"dateFrom": "2026-10-01", "dateTo": "2026-10-31"}) == []
+    assert ids({"dateFrom": "2026-09-01", "dateTo": "2026-09-30"}) == []  # октябрь занят синтетикой (B-18)
 
 
 def assert_bad_request(params: dict) -> None:

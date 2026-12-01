@@ -33,7 +33,7 @@ def _balance(client_id: int = CLIENT, account: str = ACCOUNT) -> Decimal:
 
 def test_documents_from_bank() -> None:
     docs = api.get("/api/documents", params={"client_id": CLIENT}).json()
-    assert len(docs) == 6
+    assert len(docs) == 8  # + 2 синтетических октябрьских (B-18)
     assert docs[0]["date"] == "18.11.2026" and docs[0]["amount"] == "6750.80"
 
 
@@ -54,7 +54,7 @@ def test_signed_payment_visible_on_screens(bank: BankClient) -> None:
     bank.sign_document(doc_id)
 
     docs = api.get("/api/documents", params={"client_id": CLIENT}).json()
-    assert len(docs) == 7
+    assert len(docs) == 9
     new = next(d for d in docs if d["id"] == doc_id)
     assert new["status_name"] == "Принят банком" and new["amount"] == "100.00"
     assert _balance() == before - Decimal("100.00")
