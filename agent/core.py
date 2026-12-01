@@ -29,7 +29,7 @@ from agent.validation import (
     normalize_name,
     resolve_counterparty,
 )
-from contracts.agent import AgentResponse, Basis, PaymentDraft, ResponseKind, StepKind, TraceStep
+from contracts.agent import AgentResponse, Basis, OtpChallenge, PaymentDraft, ResponseKind, StepKind, TraceStep
 from contracts.audit import AuditEvent, EventType, write_event
 from contracts.bank import Attr, Counterparty, Document
 
@@ -66,6 +66,26 @@ OTHER_CP_PHRASES = {"выбрать другого контрагента", "д�
 def format_money(value: Decimal, currency: str = "BYN") -> str:
     """Decimal('6750.80') -> '6 750,80 BYN'."""
     return f"{value:,.2f}".replace(",", " ").replace(".", ",") + f" {currency}"
+
+
+OTP_MAX_SENDS = 3  # D-011: больше — черновик снимается (защита от перебора)
+OTP_CODE_RE = re.compile(r"\d{6}")
+OTP_RESEND_RE = re.compile(
+    r"(отправ\w*|пришли\w*|выслать|вышли\w*|новый|ещё раз|еще раз).*код|код.*(ещё раз|еще раз|заново)"
+)
+
+
+def otp_enabled() -> bool:
+    """D-011: шаг SMS-кода включается флагом OTP_ENABLED=1 (.env)."""
+    return os.environ.get("OTP_ENABLED") == "1"
+
+
+def _clear_pending(state: SessionState) -> None:
+    """Снять черновик вместе с состоянием SMS-подтверждения."""
+    state.pending_draft = None
+    state.otp = None
+    state.otp_sends = 0
+    state.confirmation_id = None
 
 
 def _plain(text: str) -> str:
@@ -178,6 +198,10 @@ class SessionState:
     lock: threading.Lock = field(default_factory=threading.Lock)  # сериализует confirm и снятие черновика
     retry_intent: Intent | None = None  # «повторяемый» запрос после ошибки банка (L-09)
     partial: PartialPayment | None = None  # новый платёж, ожидающий недостающих полей (L-07)
+    # D-011: SMS-подтверждение текущего черновика
+    otp: OtpChallenge | None = None  # выданный код (без самого кода, кроме demo_code симуляции)
+    otp_sends: int = 0  # сколько раз запрашивали код для этого черновика
+    confirmation_id: str | None = None  # связывает CONFIRMATION_GRANTED, OTP_SENT, PAYMENT_SIGNED
 
 
 @dataclass
@@ -220,6 +244,13 @@ class BankAgent:
         bank = self._bank_factory(client_id, session_id)
         plain = _plain(message)
 
+        pending = state.pending_draft
+        if pending is not None and state.otp is not None:  # D-011: ждём SMS-код
+            if OTP_CODE_RE.fullmatch(plain.replace(" ", "")):
+                return self.confirm(session_id, pending[0].draft_id, True, plain.replace(" ", ""))
+            if OTP_RESEND_RE.search(plain):
+                return self.confirm(session_id, pending[0].draft_id, True)
+
         ctx = self._load_context(bank)
         account_choice = self._account_choice(state, plain)
         if account_choice is not None and state.awaiting_intent is not None:
@@ -232,6 +263,8 @@ class BankAgent:
         pending = state.pending_draft  # читаем один раз: параллельный confirm может снять черновик
         if pending is not None:  # D-007: пока есть черновик, любое сообщение — «да», «нет» или отмена черновика
             if intent.type == IntentType.CONFIRM_YES:
+                if state.otp is not None:  # «да» уже было — теперь нужен код, новый SMS не шлём
+                    return self._otp_reminder(state)
                 return self.confirm(session_id, pending[0].draft_id, True)
             if intent.type == IntentType.CONFIRM_NO:
                 return self.confirm(session_id, pending[0].draft_id, False)
@@ -322,7 +355,9 @@ class BankAgent:
             trace = Trace(state.last_trace)
             if not approved:
                 return self._deny(state, session_id, draft, document_id, amount, trace)
-            return self._sign_approved(state, session_id, draft, document_id, amount, trace)
+            if otp_enabled() and (otp is None or state.otp is None):  # D-011: сначала SMS-код
+                return self._send_otp(state, session_id, draft, document_id, amount, trace)
+            return self._sign_approved(state, session_id, draft, document_id, amount, trace, otp)
 
     def _blocked(
         self, session_id: str, state: SessionState | None, draft_id: str, approved: bool, reason: str
@@ -360,7 +395,7 @@ class BankAgent:
         self, state: SessionState, session_id: str, draft: PaymentDraft, document_id: int, amount: Decimal, trace: Trace
     ) -> AgentResponse:
         self._audit_confirmation(EventType.CONFIRMATION_DENIED, state, session_id, document_id, amount, None)
-        state.pending_draft = None
+        _clear_pending(state)
         trace.add(StepKind.CONFIRMATION, "Пользователь отказался", "Подпись не выполнялась.", Basis.USER)
         return self._finish(
             state,
@@ -372,22 +407,41 @@ class BankAgent:
         )
 
     def _sign_approved(
-        self, state: SessionState, session_id: str, draft: PaymentDraft, document_id: int, amount: Decimal, trace: Trace
+        self,
+        state: SessionState,
+        session_id: str,
+        draft: PaymentDraft,
+        document_id: int,
+        amount: Decimal,
+        trace: Trace,
+        otp: str | None = None,
     ) -> AgentResponse:
-        """Единственное место, где платёж уходит в банк. Вызывается только при approved=True и под state.lock."""
-        confirmation_id = str(uuid.uuid4())
-        self._audit_confirmation(
-            EventType.CONFIRMATION_GRANTED, state, session_id, document_id, amount, confirmation_id
-        )
-        trace.add(StepKind.CONFIRMATION, "Пользователь явно подтвердил платёж", f"черновик №{document_id}", Basis.USER)
+        """Единственное место, где платёж уходит в банк. Вызывается только при approved=True и под state.lock.
+        D-011: при включённом SMS-шаге сюда попадаем только с кодом, который пользователь ввёл сам."""
+        confirmation_id = state.confirmation_id
+        if confirmation_id is None:  # без SMS-шага согласие фиксируем здесь; с SMS — уже зафиксировано в _send_otp
+            confirmation_id = str(uuid.uuid4())
+            self._audit_confirmation(
+                EventType.CONFIRMATION_GRANTED, state, session_id, document_id, amount, confirmation_id
+            )
+            trace.add(
+                StepKind.CONFIRMATION, "Пользователь явно подтвердил платёж", f"черновик №{document_id}", Basis.USER
+            )
+        else:
+            trace.add(StepKind.CONFIRMATION, "Пользователь ввёл SMS-код", "код проверяет банк", Basis.USER)
         bank = self._bank_factory(state.client_id, session_id)
         try:
             # Ключ идемпотентности постоянный для черновика: если банк подписал, а ответ потерялся (504),
             # повторное подтверждение вернёт тот же результат, а не вторую подпись.
             signed = bank.sign_document(
-                document_id, amount=f"{amount:.2f}", idempotency_key=f"sign:{session_id}:{draft.draft_id}"
+                document_id,
+                amount=f"{amount:.2f}",
+                idempotency_key=f"sign:{session_id}:{draft.draft_id}",
+                signature=otp,
             )
         except BankError as err:
+            if otp is not None and state.otp is not None and err.status == 422 and "код" in err.message.lower():
+                return self._otp_rejected(state, session_id, document_id, amount, err, trace, bank.last_call)
             trace.add(
                 StepKind.ERROR,
                 "Банк не принял подпись",
@@ -396,6 +450,19 @@ class BankAgent:
                 source=bank.last_call.source if bank.last_call else None,
                 http_status=err.status,
             )
+            if err.retryable and state.otp is not None:  # код не израсходован — можно ввести его ещё раз
+                text = f"Подпись не прошла: {err.human_message} Платёж НЕ отправлен. Введите код ещё раз."
+                challenge = state.otp.model_copy(update={"draft_id": draft.draft_id})
+                return self._finish(
+                    state,
+                    AgentResponse(
+                        kind=ResponseKind.OTP_REQUIRED,
+                        text=text,
+                        otp=challenge,
+                        suggestions=["Отправить код ещё раз", "Отмена"],
+                    ),  # fmt: skip
+                    trace,
+                )
             if err.retryable:  # платёж не ушёл; повтор — только новым явным подтверждением, черновик сохраняем
                 text = f"Подпись не прошла: {err.human_message} Платёж НЕ отправлен. Попробуйте подтвердить ещё раз."
                 return self._finish(
@@ -403,12 +470,12 @@ class BankAgent:
                     AgentResponse(kind=ResponseKind.ERROR, text=text, suggestions=["Подтверждаю"]),
                     trace,
                 )
-            state.pending_draft = None
+            _clear_pending(state)
             text = f"{err.human_message} Платёж НЕ отправлен, черновик №{document_id} остался в документах."
             return self._finish(state, AgentResponse(kind=ResponseKind.ERROR, text=text), trace)
 
         sign_call = bank.last_call
-        state.pending_draft = None
+        _clear_pending(state)
         state.signed_drafts.add(draft.draft_id)
         write_event(
             AuditEvent(
@@ -419,7 +486,7 @@ class BankAgent:
                 client_id=state.client_id,
                 document_id=document_id,
                 amount=f"{amount:.2f}",
-                details={"confirmation_id": confirmation_id},
+                details={"confirmation_id": confirmation_id, "otp": otp is not None},
             )
         )
         trace.add(StepKind.API_CALL, "Подписал платёж", f"статус: {signed.status.name}", Basis.FACT, call=sign_call)
@@ -442,6 +509,132 @@ class BankAgent:
             state,
             AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=["Почему ты так решил?"]),
             trace,
+        )
+
+    # ---------- D-011: SMS-код ----------
+
+    def _send_otp(
+        self, state: SessionState, session_id: str, draft: PaymentDraft, document_id: int, amount: Decimal, trace: Trace
+    ) -> AgentResponse:
+        """«Да» получено → банк шлёт SMS-код. Подписи здесь НЕТ: она только после ввода кода (под state.lock)."""
+        if state.otp_sends >= OTP_MAX_SENDS:
+            self._audit_simple(EventType.PAYMENT_BLOCKED, state, session_id, document_id, amount,
+                               {"reason": "otp_send_limit", "confirmation_id": state.confirmation_id})  # fmt: skip
+            _clear_pending(state)
+            trace.add(StepKind.DECISION, "Отменил платёж", f"код запрашивали {OTP_MAX_SENDS} раза", Basis.FACT)
+            text = (
+                f"Код запрашивали уже {OTP_MAX_SENDS} раза — для безопасности я отменил этот платёж. "
+                f"Платёж НЕ отправлен, черновик №{document_id} остался в документах. Можно начать заново."
+            )
+            return self._finish(state, AgentResponse(kind=ResponseKind.ERROR, text=text), trace)
+
+        if state.confirmation_id is None:  # явное «да» фиксируем один раз на черновик
+            state.confirmation_id = str(uuid.uuid4())
+            self._audit_confirmation(
+                EventType.CONFIRMATION_GRANTED, state, session_id, document_id, amount, state.confirmation_id
+            )
+            trace.add(
+                StepKind.CONFIRMATION, "Пользователь явно подтвердил платёж", f"черновик №{document_id}", Basis.USER
+            )
+        bank = self._bank_factory(state.client_id, session_id)
+        try:
+            issued = bank.request_otp(document_id)
+        except BankError as err:
+            trace.add(StepKind.ERROR, "Не смог отправить SMS-код", f"{err.human_message} (HTTP {err.status})",
+                      Basis.FACT, source=bank.last_call.source if bank.last_call else None,
+                      http_status=err.status)  # fmt: skip
+            text = f"{err.human_message} Не смог отправить SMS-код. Платёж НЕ отправлен, деньги не списаны."
+            suggestions = ["Отправить код ещё раз", "Отмена"] if err.retryable else []
+            return self._finish(
+                state, AgentResponse(kind=ResponseKind.ERROR, text=text, suggestions=suggestions), trace
+            )
+
+        state.otp_sends += 1
+        state.otp = OtpChallenge(
+            draft_id=draft.draft_id,
+            phone_masked=issued.phone_masked,
+            expires_in=issued.expires_in,
+            attempts_left=issued.attempts_left,
+            demo_code=issued.demo_code,
+        )
+        self._audit_simple(
+            EventType.OTP_SENT, state, session_id, document_id, amount,
+            {"confirmation_id": state.confirmation_id, "phone_masked": issued.phone_masked, "send": state.otp_sends},
+        )  # fmt: skip
+        trace.add(StepKind.API_CALL, f"Банк отправил SMS-код на {issued.phone_masked}",
+                  f"код действует {issued.expires_in} с, попыток: {issued.attempts_left}", Basis.FACT,
+                  call=bank.last_call)  # fmt: skip
+        again = " ещё раз" if state.otp_sends > 1 else ""
+        text = (
+            f"Отправил{again} SMS с кодом на {issued.phone_masked}. Введите код из 6 цифр — "
+            f"без него платёж не уйдёт. Код действует {issued.expires_in // 60} мин."
+        )
+        return self._finish(
+            state,
+            AgentResponse(
+                kind=ResponseKind.OTP_REQUIRED,
+                text=text,
+                otp=state.otp,
+                suggestions=["Отправить код ещё раз", "Отмена"],
+            ),  # fmt: skip
+            trace,
+        )
+
+    def _otp_rejected(
+        self,
+        state: SessionState,
+        session_id: str,
+        document_id: int,
+        amount: Decimal,
+        err: BankError,
+        trace: Trace,
+        call: CallInfo | None,
+    ) -> AgentResponse:
+        """Банк не принял код: неверный (остались попытки) или истёк/попытки кончились. Черновик ждёт нового кода."""
+        match = re.search(r"осталось (\d+)", err.message)
+        left = int(match.group(1)) if match else 0
+        self._audit_simple(EventType.OTP_FAILED, state, session_id, document_id, amount,
+                           {"confirmation_id": state.confirmation_id, "attempts_left": left})  # fmt: skip
+        trace.add(StepKind.VALIDATION, "Банк не принял SMS-код", err.message, Basis.FACT,
+                  source=call.source if call else None, http_status=err.status)  # fmt: skip
+        assert state.otp is not None
+        state.otp = state.otp.model_copy(update={"attempts_left": left, "demo_code": state.otp.demo_code})
+        if left > 0:
+            text = f"Неверный код. Осталось попыток: {left}. Платёж пока НЕ отправлен."
+        else:
+            text = "Код истёк или закончились попытки. Платёж НЕ отправлен. Нажмите «Отправить код ещё раз»."
+            state.otp = state.otp.model_copy(update={"demo_code": None})
+        return self._finish(
+            state,
+            AgentResponse(
+                kind=ResponseKind.OTP_REQUIRED,
+                text=text,
+                otp=state.otp,
+                suggestions=["Отправить код ещё раз", "Отмена"],
+            ),  # fmt: skip
+            trace,
+        )
+
+    def _otp_reminder(self, state: SessionState) -> AgentResponse:
+        assert state.otp is not None
+        text = f"Подтверждение уже получено — осталось ввести код из SMS, отправленного на {state.otp.phone_masked}."
+        return AgentResponse(kind=ResponseKind.OTP_REQUIRED, text=text, otp=state.otp,
+                             suggestions=["Отправить код ещё раз", "Отмена"])  # fmt: skip
+
+    @staticmethod
+    def _audit_simple(
+        event: EventType, state: SessionState, session_id: str, document_id: int, amount: Decimal, details: dict
+    ) -> None:
+        write_event(
+            AuditEvent(
+                event=event,
+                actor="agent",
+                session_id=session_id,
+                client_id=state.client_id,
+                document_id=document_id,
+                amount=f"{amount:.2f}",
+                details=details,
+            )  # fmt: skip
         )
 
     @staticmethod
@@ -479,7 +672,7 @@ class BankAgent:
             if pending is None:
                 return ""
             _, document_id, amount = pending
-            state.pending_draft = None
+            _clear_pending(state)
         write_event(
             AuditEvent(
                 event=EventType.CONFIRMATION_EXPIRED,

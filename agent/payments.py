@@ -271,6 +271,7 @@ def _create_draft(
         based_on_document_id=based_on,
         warnings=warnings,
     )
+    _reset_otp(state)  # новый черновик — новое подтверждение (D-011)
     state.pending_draft = (draft, document_id, amount)
     trace.add(
         StepKind.CONFIRMATION,
@@ -673,3 +674,9 @@ def _choose_payer(bank: BankClient, trace: Trace, p: PartialPayment, name: str, 
     )  # fmt: skip
     p.payer_account = best
     return best
+
+
+def _reset_otp(state) -> None:  # noqa: ANN001 — SessionState из core (без циклического импорта)
+    state.otp = None
+    state.otp_sends = 0
+    state.confirmation_id = None

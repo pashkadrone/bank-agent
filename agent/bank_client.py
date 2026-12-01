@@ -15,6 +15,7 @@ import uuid
 from dataclasses import dataclass
 
 import httpx
+from pydantic import BaseModel
 
 from contracts.audit import AuditEvent, EventType, write_event
 from contracts.bank import (
@@ -50,6 +51,15 @@ HUMAN_MESSAGES: dict[int, str] = {
 }
 
 RETRYABLE = {500, 502, 503, 504}
+
+
+class OtpIssued(BaseModel):
+    """Ответ банка на «отправить SMS-код» (D-011). demo_code есть только в симуляции."""
+
+    phone_masked: str
+    expires_in: int
+    attempts_left: int
+    demo_code: str | None = None
 
 
 @dataclass
@@ -214,11 +224,23 @@ class BankClient:
         )
         return Document(**resp.json())
 
+    def request_otp(self, document_id: int) -> OtpIssued:
+        """D-011: банк генерирует SMS-код для подписи. Сам код в аудит не попадает (логируется только путь)."""
+        resp = self._request(
+            "POST", f"/api/v1/clients/{self.client_id}/documents/{document_id}/otp", document_id=document_id
+        )
+        return OtpIssued(**resp.json())
+
     def sign_document(
-        self, document_id: int, amount: str | None = None, idempotency_key: str | None = None
+        self,
+        document_id: int,
+        amount: str | None = None,
+        idempotency_key: str | None = None,
+        signature: str | None = None,
     ) -> Document:
-        """ВНИМАНИЕ: вызывается ТОЛЬКО из BankAgent.confirm(approved=True) — правило №1 в AGENTS.md."""
-        body = SignRequest(signerId=DEMO_SIGNER_ID, signType="OTP_SMS", signature=DEMO_OTP)
+        """ВНИМАНИЕ: вызывается ТОЛЬКО из BankAgent.confirm(approved=True) — правило №1 в AGENTS.md.
+        signature — SMS-код (D-011); без него — демо-код D-005 (когда SMS-шаг выключен)."""
+        body = SignRequest(signerId=DEMO_SIGNER_ID, signType="OTP_SMS", signature=signature or DEMO_OTP)
         resp = self._request(
             "POST",
             f"/api/v1/clients/{self.client_id}/documents/{document_id}/sign",
