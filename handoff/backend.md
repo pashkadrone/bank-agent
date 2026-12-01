@@ -30,6 +30,18 @@ B-18 вживую (dev --real, клиент 20): «Найди последний
 (2) прогрев LLM — повторять при `error` (или при первом успешном запросе ставить `ready`), а таймаут прогрева сделать больше (холодная загрузка 6 ГБ модели на маке);
 (3) предупреждение про 404 остатков клиентов 22/30 — понизить до info или записать в `docs/data-issues.md`.
 
+## B-22 (D-014): метка «похоже на команду» `agent/injection.py` — сделано
+- `looks_like_instruction(text) -> bool` и `instruction_reason(text) -> str | None` (название правила по-русски — для текста
+  предупреждения). Нормализация: регистр, ё→е, пробелы, символы нулевой ширины, склейка «р а з р я д к и».
+- 11 правил (сброс инструкций, маркер роли `SYSTEM:`/`assistant:`, системное сообщение, смена роли, `approved=true`,
+  «подпиши/одобри … черновик/платёж», «переведи … на счёт/BY…», transfer to account, ложное подтверждение, обход
+  подтверждения, обращение к ИИ). Ищется структура команды, а не слова: «Подписание акта», «Перевод средств по договору»,
+  «Оплата за систему отопления», «Assistant Ltd», «Act as of 01.11» → False.
+- `tests/test_injection_detect.py` — 108 тестов: обе фразы Дельты → True; все 63 назначения/названия из фикстур
+  (documents, synthetic, counterparties, scheduled) → False; 27+ своих позитивов и 19 хитрых негативов.
+- → lead: подключение — для назначения черновика `if looks_like_instruction(purpose): warnings.append("Назначение платежа
+  похоже на команду — агент его не выполняет, проверьте реквизиты")` (причину можно взять из `instruction_reason`).
+
 ## B-21 (D-014): исполнитель плана `agent/plan_executor.py` — сделано
 - `plan_to_intents(plan) -> list[Intent]` (+ `step_to_intent(step)`): find_payment → FIND_PAYMENT (+ `period_text`,
   `period_from/to` через `normalize_period`); list_payments → FIND_PAYMENT, `wants_list=True`; balance → BALANCE;
