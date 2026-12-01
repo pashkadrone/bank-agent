@@ -30,7 +30,7 @@ from contracts.bank import (
     SignRequest,
 )
 
-DEFAULT_BANK_URL = "http://localhost:8000"
+DEFAULT_BANK_URL = "http://127.0.0.1:8000"
 DEMO_TOKEN = "demo-token"
 DEMO_SIGNER_ID = 30700047
 DEMO_OTP = "000000"  # D-005

@@ -162,3 +162,33 @@ def test_suggestion_buttons_make_sense(tmp_path, monkeypatch):
     assert again.kind == ResponseKind.CONFIRMATION_REQUIRED and again.draft.recipient_name == "ООО Бета"
     first_button = listing.suggestions[0]
     assert a.handle("s4", 2000000020, first_button).kind == ResponseKind.CONFIRMATION_REQUIRED
+
+
+def test_s1_counterparty_answer_not_hijacked_by_llm():
+    """B-11 (Windows-прогон): на «какой контрагент?» ответ «Гамма» модель принимала за новый платёж."""
+    from agent.intents import Intent, IntentType
+    from agent.llm import LLMClient, LLMUnavailable
+
+    class _WrongLLM(LLMClient):
+        def __init__(self) -> None:  # без сети
+            pass
+
+        def extract(self, message, counterparties):  # type: ignore[no-untyped-def]
+            if message.strip() == "Гамма":
+                return Intent(type=IntentType.NEW_PAYMENT, counterparty="ООО Гамма", source="llm")
+            raise LLMUnavailable("нет связи")
+
+    mock_bank.reset_state()
+    http = TestClient(mock_bank.app)
+    a = BankAgent(bank_factory=lambda cid, sid: BankClient(cid, session_id=sid, http=http), llm=_WrongLLM())
+    first = a.handle("s", 2000000020, "Найди мой последний платёж поставщику")
+    assert first.kind == ResponseKind.CLARIFICATION
+    r = a.handle("s", 2000000020, "Гамма")
+    assert r.kind == ResponseKind.ANSWER and "18.11.2026" in r.text and "6 750,80" in r.text
+
+
+def test_confirmation_events_have_request_id(agent):
+    draft = agent.handle("s", 2000000020, "Повтори последний платёж Гамме").draft
+    agent.confirm("s", draft.draft_id, True)
+    granted = [e for e in read_events() if e.event == "confirmation_granted"]
+    assert granted and all(e.request_id for e in granted)

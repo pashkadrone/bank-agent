@@ -661,6 +661,7 @@ class BankAgent:
                 event=event,
                 actor="user",
                 session_id=session_id,
+                request_id=str(uuid.uuid4()),  # действие пользователя (до вызова банка) — свой id для поиска в журнале
                 client_id=state.client_id,
                 document_id=document_id,
                 amount=f"{amount:.2f}",
@@ -732,6 +733,15 @@ class BankAgent:
         if last is not None and last.type == IntentType.FIND_PAYMENT and plain in OTHER_CP_PHRASES:
             return last.model_copy(update={"counterparty": None}), "context"
 
+        pending = state.awaiting_intent
+        if state.awaiting == "counterparty" and pending is not None and state.partial is None:
+            # Ответ на «какой контрагент?» — сначала правилами, без LLM: модель склонна считать голое «Гамма»
+            # новым платежом. Если правила не видят другого намерения и имя находится — продолжаем отложенный сценарий.
+            by_rules = parse_intent(message, counterparties=ctx.names, pending_draft=False, llm=None)
+            name = resolve_counterparty_text(message, ctx.names)
+            if name and (by_rules.type == IntentType.UNKNOWN or by_rules.type == pending.type):
+                return pending.model_copy(update={"counterparty": name}), "context"
+
         intent = parse_intent(
             message, counterparties=ctx.names, pending_draft=state.pending_draft is not None, llm=self._llm
         )
@@ -746,7 +756,6 @@ class BankAgent:
             reply = continue_new_payment(state.awaiting, message, intent, ctx.names)
             if reply is not None:
                 return reply, "context"
-        pending = state.awaiting_intent
         if state.awaiting == "counterparty" and pending is not None:
             same_without_cp = intent.type == pending.type and not intent.counterparty
             if intent.type == IntentType.UNKNOWN or same_without_cp:

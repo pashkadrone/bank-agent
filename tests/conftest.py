@@ -15,6 +15,9 @@ from agent.bank_client import BankClient
 @pytest.fixture(autouse=True)
 def _ui_bank_in_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    # Тесты не зависят от локального .env: SMS-код выключен (тесты D-011 включают его сами), «сегодня» фиксировано.
+    monkeypatch.setenv("OTP_ENABLED", "0")
+    monkeypatch.setenv("DEMO_TODAY", "2026-11-24")
     mock_app.reset_state()
     http = TestClient(mock_app.app)
     monkeypatch.setattr(server, "bank_factory", lambda cid: BankClient(cid, session_id="ui", http=http))
