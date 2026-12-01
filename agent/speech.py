@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import platform
 import tempfile
 import threading
 from pathlib import Path
@@ -25,7 +27,9 @@ INITIAL_PROMPT = (
 )
 
 _model: Any = None
+_device = "cpu"
 _lock = threading.Lock()
+log = logging.getLogger(__name__)
 
 
 class SpeechError(Exception):
@@ -42,16 +46,53 @@ def model_name() -> str:
     return os.environ.get("WHISPER_MODEL", "small")
 
 
+def _use_gpu() -> bool:
+    """WHISPER_DEVICE: auto (по умолчанию) — видеочип Apple Silicon (MPS), если он есть; cpu — всегда процессор."""
+    wanted = os.environ.get("WHISPER_DEVICE", "auto").lower()
+    return wanted in ("auto", "mps") and platform.system() == "Darwin" and platform.machine() == "arm64"
+
+
+def _load(gpu: bool) -> Any:
+    from faster_whisper import WhisperModel
+
+    global _device
+    if gpu:
+        try:
+            # MPS в ctranslate2 экспериментальный: float16 падает, int8_float16 работает (~2 с на фразу у turbo).
+            model = WhisperModel(model_name(), device="mps", compute_type="int8_float16")
+            _device = "mps"
+            return model
+        except Exception as exc:  # noqa: BLE001 — нет MPS / не поддержано: работаем на процессоре
+            log.warning("Whisper на видеочипе не запустился (%s) — использую процессор", exc)
+    _device = "cpu"
+    return WhisperModel(model_name(), device="cpu", compute_type="int8")
+
+
 def get_model() -> Any:
     """Модель Whisper: загружается при первом обращении, потокобезопасно, один раз на процесс."""
     global _model
     if _model is None:
         with _lock:
             if _model is None:
-                from faster_whisper import WhisperModel
-
-                _model = WhisperModel(model_name(), device="cpu", compute_type="int8")
+                _model = _load(_use_gpu())
     return _model
+
+
+def _fallback_to_cpu() -> Any:
+    """Сбой распознавания на видеочипе → один раз перезагрузить модель на процессоре."""
+    global _model
+    with _lock:
+        if _device != "cpu":
+            log.warning("Whisper: сбой на видеочипе — переключаюсь на процессор")
+            _model = _load(False)
+    return _model
+
+
+def _run(model: Any, path: Path) -> tuple[str, float]:
+    segments, info = model.transcribe(
+        str(path), language=LANGUAGE, beam_size=1, vad_filter=True, initial_prompt=INITIAL_PROMPT
+    )
+    return " ".join(s.text.strip() for s in segments).strip(), float(info.duration)
 
 
 def preload() -> str:
@@ -75,17 +116,14 @@ def transcribe(data: bytes, filename: str | None = None) -> TranscriptionResult:
             path = Path(tmp.name)
         model = get_model()
         try:
-            segments, info = model.transcribe(
-                str(path),
-                language=LANGUAGE,
-                beam_size=1,
-                vad_filter=True,
-                initial_prompt=INITIAL_PROMPT,
-            )
-            duration = float(info.duration)
+            try:
+                text, duration = _run(model, path)
+            except Exception:
+                if _device == "cpu":
+                    raise
+                text, duration = _run(_fallback_to_cpu(), path)  # тот же файл, повтор на процессоре
             if duration > MAX_DURATION_S:
                 raise SpeechError("Запись длиннее 60 секунд. Скажите фразу короче.")
-            text = " ".join(s.text.strip() for s in segments).strip()
         except SpeechError:
             raise
         except Exception as exc:

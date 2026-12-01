@@ -107,3 +107,24 @@ def test_real_whisper(tmp_path: Path) -> None:
     text = result.text.lower()
     assert "плат" in text
     assert "гамм" in text
+
+
+def test_gpu_failure_falls_back_to_cpu(monkeypatch):
+    """MPS экспериментальный: сбой распознавания на видеочипе → повтор на процессоре, пользователь не замечает."""
+    from types import SimpleNamespace
+
+    from agent import speech
+
+    class Broken:
+        def transcribe(self, *a, **k):
+            raise IndexError("vector")
+
+    class Cpu:
+        def transcribe(self, *a, **k):
+            return iter([SimpleNamespace(text=" Повтори последний платёж Гамме ")]), SimpleNamespace(duration=2.0)
+
+    monkeypatch.setattr(speech, "_model", Broken())
+    monkeypatch.setattr(speech, "_device", "mps")
+    monkeypatch.setattr(speech, "_load", lambda gpu: Cpu())
+    r = speech.transcribe(b"RIFF....", "x.wav")
+    assert r.text == "Повтори последний платёж Гамме" and isinstance(speech._model, Cpu)
