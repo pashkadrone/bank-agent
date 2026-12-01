@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import os
@@ -16,12 +17,15 @@ import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from contracts.audit import AuditEvent, EventType, write_event
 from contracts.bank import (
     READ_ONLY_ATTRS,
     REQUIRED_FOR_SIGN,
@@ -55,6 +59,9 @@ FIRST_DOC_ID = 20099001
 NEXT_DOC_ID = [FIRST_DOC_ID]  # счётчик id новых документов (список — чтобы менять без global)
 IDEMPOTENCY: dict[tuple[int, str], tuple[dict, int]] = {}  # (клиент, ключ) -> (тело запроса, id документа)
 SIGN_IDEMPOTENCY: dict[tuple[int, int, str], tuple[dict, dict]] = {}  # (клиент, документ, ключ) -> (тело, ответ)
+FAULTS: list[dict] = []  # активные демо-сбои (D-004); reset_state() их тоже убирает
+NEXT_FAULT_ID = [1]
+FAULT_TIMEOUT_SECONDS = float(os.environ.get("MOCK_FAULT_TIMEOUT", "10"))  # тесты ставят 0 через monkeypatch
 SIGN_CODE = "000000"  # D-005: код подтверждения OTP_SMS в симуляции
 DOC_TYPES = {"PAYDOCBY"}
 SERVICE_TYPES = {"MOBILE_CLIENT", "INTERNET_CLIENT"}
@@ -68,6 +75,8 @@ def reset_state() -> None:
     NEXT_DOC_ID[0] = FIRST_DOC_ID
     IDEMPOTENCY.clear()
     SIGN_IDEMPOTENCY.clear()
+    FAULTS.clear()
+    NEXT_FAULT_ID[0] = 1
 
 
 def api_error(request: Request, status: int, error: str, message: str) -> JSONResponse:
@@ -91,6 +100,9 @@ ERROR_NAMES = {
     409: "Conflict",
     422: "Unprocessable Entity",
     500: "Internal Server Error",
+    502: "Bad Gateway",
+    503: "Service Unavailable",
+    504: "Gateway Timeout",
 }
 
 
@@ -107,12 +119,65 @@ def _check_headers(request: Request) -> JSONResponse | None:
     return None
 
 
+class FaultSpec(BaseModel):
+    """Тело POST /_admin/faults (D-004). Это админ-API mock-банка, не контракт для других."""
+
+    path_contains: str = Field(min_length=1)
+    method: str | None = None  # None — любой метод
+    status: int = Field(500, ge=400, le=599)
+    times: int = Field(1, ge=1)
+    mode: Literal["error", "empty", "timeout"] = "error"
+
+
+def find_fault(request: Request) -> dict | None:
+    """Первый активный сбой, подходящий под метод и путь запроса."""
+    for fault in FAULTS:
+        method_ok = fault["method"] is None or fault["method"] == request.method
+        if method_ok and fault["path_contains"] in request.url.path:
+            return fault
+    return None
+
+
+def audit_fault(request: Request, fault: dict, http_status: int) -> None:
+    client = request.headers.get("X-Client-Id")
+    event = AuditEvent(
+        event=EventType.FAULT_INJECTED,
+        actor="mock_bank",
+        request_id=request.headers.get("X-Request-ID"),
+        client_id=int(client) if client else None,
+        http_method=request.method,
+        path=request.url.path,
+        http_status=http_status,
+        details={"mode": fault["mode"], "fault_id": fault["id"]},
+    )
+    write_event(event)
+
+
+async def apply_fault(request: Request) -> JSONResponse | None:
+    """Если есть подходящий сбой — расходует одно срабатывание и возвращает «сломанный» ответ."""
+    fault = find_fault(request)
+    if fault is None:
+        return None
+    fault["times"] -= 1
+    if fault["times"] <= 0:
+        FAULTS.remove(fault)
+    if fault["mode"] == "empty":
+        audit_fault(request, fault, 200)
+        return JSONResponse(status_code=200, content=[])
+    status = fault["status"]
+    if fault["mode"] == "timeout":
+        await asyncio.sleep(FAULT_TIMEOUT_SECONDS)
+        status = 504
+    audit_fault(request, fault, status)
+    return api_error(request, status, ERROR_NAMES.get(status, "Error"), "Демо-сбой: банк временно недоступен")
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     """Проверяет заголовки на /api/v1/* и возвращает X-Request-ID в любом ответе."""
     response = None
     if request.url.path.startswith("/api/v1/"):
-        response = _check_headers(request)
+        response = _check_headers(request) or await apply_fault(request)
     if response is None:
         response = await call_next(request)
     request_id = request.headers.get("X-Request-ID")
@@ -562,3 +627,27 @@ def sign_document(
     if idempotency_key:
         SIGN_IDEMPOTENCY[(client_id, doc_id, idempotency_key)] = (payload, copy.deepcopy(doc))
     return doc
+
+
+# ---------- B-07: админ-эндпоинты (D-004), заголовки не требуются ----------
+
+
+@app.post("/_admin/faults", status_code=201)
+def add_fault(spec: FaultSpec) -> dict:
+    fault = {**spec.model_dump(), "id": NEXT_FAULT_ID[0]}
+    if fault["method"]:
+        fault["method"] = fault["method"].upper()
+    NEXT_FAULT_ID[0] += 1
+    FAULTS.append(fault)
+    return fault
+
+
+@app.get("/_admin/faults")
+def list_faults() -> list[dict]:
+    return FAULTS
+
+
+@app.post("/_admin/reset")
+def admin_reset() -> dict:
+    reset_state()
+    return {"status": "ok"}

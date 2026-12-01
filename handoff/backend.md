@@ -5,23 +5,24 @@
 
 ## Сейчас
 - **Ветка:** `backend`
-- **Последняя завершённая задача:** B-06
+- **Последняя завершённая задача:** B-07
 - **В работе:** —
-- **Следующая задача:** B-07 (внедрение сбоев, /_admin/*)
-- **`uv run tasks.py check`:** зелёный (77 passed)
+- **Следующая задача:** B-08 (аудит API-вызовов)
+- **`uv run tasks.py check`:** зелёный (87 passed)
 
 ## Что сделано в последней сессии
-- B-06: `POST /api/v1/clients/{id}/documents/{docId}/sign` (тело `SignRequest`), 200 + обновлённый документ.
-  Порядок: доступ (404/403) → документ 404 → идемпотентный повтор → уже подписан (17020/17041) 409 → не 17010 409 (с причиной из
-  `businessDescription`) → `signType != OTP_SMS` 422 → `signature != "000000"` 422 → списание (счёт у клиента, средств хватает, иначе 422, статус не меняется).
-- Успех: статус 17020 «Принят банком» (иконка `InProgress`, цвет `#2B7DE9` — из spec), `COMMON_COLUMNS_DATE_RECEIVED`
-  (`today()` + текущее время, `DD.MM.YYYY HH:mm:ss`), `COMMON_COLUMNS_DOC_REFERENCE` = `IFT00000` + id; сумма (Decimal) списана с
-  строки баланса этого клиента, хранится с 2 знаками.
-- Идемпотентность `X-Idempotency-Key` (`SIGN_IDEMPOTENCY`, сбрасывается `reset_state()`): тот же ключ и тело → тот же ответ без
-  повторного списания; другое тело → 409. Без ключа повтор → 409, баланс не меняется.
-- Хук для аудита (B-08): `request.state.audit = {"document_id": …, "amount": …}` выставляется после поиска документа.
-- Тесты `tests/test_mock_bank_sign.py`.
-- Ранее: B-01..B-05 (см. «История»).
+- B-07 (D-004): `POST /_admin/faults` (тело `FaultSpec` в mock_bank: `path_contains`, `method`, `status` 400..599 = 500, `times` >= 1 = 1,
+  `mode` error|empty|timeout = error) → 201 + сбой с `id`; невалидное тело → 400 ApiError. `GET /_admin/faults` — активные сбои
+  с оставшимся `times`; `POST /_admin/reset` → `reset_state()`, ответ `{"status": "ok"}`. `/_admin/*` заголовков не требует.
+- Сбои применяются только к `/api/v1/*`, в middleware ПОСЛЕ проверки заголовков (без токена всё равно 401). Первый подходящий
+  (метод + подстрока пути) срабатывает, `times` уменьшается, при 0 сбой удаляется.
+- `error` → ApiError с заданным статусом (в `ERROR_NAMES` добавлены 502/503/504); `empty` → 200 `[]`; `timeout` → ожидание
+  `FAULT_TIMEOUT_SECONDS` (10 по умолчанию, env `MOCK_FAULT_TIMEOUT`, в тестах monkeypatch в 0) и 504.
+- Каждое срабатывание пишет `FAULT_INJECTED` в аудит (actor `mock_bank`, request_id, client_id из `X-Client-Id`, метод, путь, статус,
+  details `mode`/`fault_id`).
+- Решение: `reset_state()` тоже чистит сбои и счётчик их id — один сброс для тестов и `/_admin/reset`.
+- Тесты `tests/test_mock_bank_faults.py` (AUDIT_LOG во временный файл).
+- Ранее: B-01..B-06 (см. «История»).
 
 ## Проблемы и ограничения (что работает не так, как задумано)
 - `tests/test_skeleton.py`: `TestClient` создаётся с заголовками по умолчанию (`Authorization`, `X-Request-ID`) из-за middleware B-01.
@@ -55,3 +56,4 @@
 | — | B-04 | Создание черновика, Location, идемпотентность, изменяемое состояние документов; тесты test_mock_bank_create.py; 50 passed |
 | — | B-05 | PATCH документа: слияние, валидация 400/409/422, авто-УНП, статус 17001/17010; тесты test_mock_bank_fill.py; 68 passed |
 | — | B-06 | Подпись: проверки 409/422, статус 17020, DATE_RECEIVED/DOC_REFERENCE, списание, идемпотентность, хук audit; тесты test_mock_bank_sign.py; 77 passed |
+| — | B-07 | Внедрение сбоев /_admin/faults, /_admin/reset, FAULT_INJECTED в аудит; тесты test_mock_bank_faults.py; 87 passed |
