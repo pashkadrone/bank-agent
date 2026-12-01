@@ -31,7 +31,7 @@ from agent.validation import (
 )
 from contracts.agent import AgentResponse, Basis, OtpChallenge, PaymentDraft, ResponseKind, StepKind, TraceStep
 from contracts.audit import AuditEvent, EventType, write_event
-from contracts.bank import Attr, Counterparty, Document
+from contracts.bank import Attr, Counterparty, Document, StatusId
 
 BankFactory = Callable[[int, str], BankClient]
 
@@ -75,6 +75,8 @@ OTP_RESEND_RE = re.compile(
 )
 
 
+# Не совершённые платежи: черновик, готов к подписанию (не подписан), отклонён.
+UNSENT_STATUSES = {StatusId.DRAFT, StatusId.READY_TO_SIGN, StatusId.REJECTED}
 LIST_RE = re.compile(r"(платежи|платежей|операции|операций|список|историю)")
 
 
@@ -853,7 +855,7 @@ class BankAgent:
         """«Покажи последние платежи»: N последних документов с источником."""
         if ctx.docs_error is not None:
             raise ctx.docs_error
-        docs = [d for d in ctx.documents if self._in_period(d, intent)]
+        docs = [d for d in ctx.documents if self._in_period(d, intent) and d.status.id not in UNSENT_STATUSES]
         trace.add(StepKind.API_CALL, "Получил историю платежей", f"получено {len(docs)} документов", call=ctx.docs_call)
         if not docs:
             trace.add(StepKind.DECISION, "Платежей нет", "показывать нечего", Basis.GAP)
@@ -923,6 +925,15 @@ class BankAgent:
             Basis.GAP if warning else Basis.FACT,
         )
         found = self._filter_by_counterparty(docs, option_name, unp)
+        drafts = [d for d in found if d.status.id in UNSENT_STATUSES]
+        if drafts:  # неподписанный черновик — не платёж: иначе «последним» окажется черновик, от которого отказались
+            found = [d for d in found if d.status.id not in UNSENT_STATUSES]
+            trace.add(
+                StepKind.VALIDATION,
+                "Пропустил неотправленные черновики",
+                f"Черновиков без подписи или отклонённых: {len(drafts)} — это не совершённые платежи.",
+                Basis.FACT,
+            )
         response = self._answer_find(bank, intent, option_name, found, call, period, warning, trace)
         if received == 0:  # банк ответил пустым списком (S11): это не ошибка, но и не «платежей нет»
             trace.add(

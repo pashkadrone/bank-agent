@@ -17,6 +17,7 @@
   reset-log   очистить logs/audit.jsonl
 
   --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
+  --lan       открыть интерфейс для локальной сети (коллеги/жюри заходят на http://<IP этого компьютера>:5173)
 """
 
 from __future__ import annotations
@@ -59,6 +60,9 @@ def _stop(*_: object) -> None:
     raise KeyboardInterrupt
 
 
+LAN = False  # --lan: интерфейс доступен из локальной сети
+
+
 def start_all() -> None:
     # Ctrl+C и закрытие окна терминала одинаково останавливают все три процесса.
     signal.signal(signal.SIGINT, _stop)
@@ -66,7 +70,7 @@ def start_all() -> None:
     procs = [
         subprocess.Popen(uvicorn("mock_bank.app:app", 8000), cwd=ROOT),
         subprocess.Popen(uvicorn("agent.server:app", 8001), cwd=ROOT),
-        subprocess.Popen([npm(), "run", "dev"], cwd=WEB),
+        subprocess.Popen([npm(), "run", "dev", *(["--", "--host"] if LAN else [])], cwd=WEB),
     ]
     print(f"\n✓ Запущено (агент: {os.environ['AGENT']}). Интерфейс: http://localhost:5173   Остановить: Ctrl+C\n")
     try:
@@ -118,7 +122,9 @@ def main() -> None:
     load_env()
     args = sys.argv[1:]
     real = "--real" in args
-    args = [a for a in args if a != "--real"]
+    global LAN
+    LAN = "--lan" in args
+    args = [a for a in args if a not in ("--real", "--lan")]
     os.environ["AGENT"] = "real" if real else os.environ.get("AGENT", "fake")
     cmd = args[0] if args else "help"
 

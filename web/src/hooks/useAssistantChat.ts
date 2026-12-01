@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { api } from '../api'
+import { newId } from '../utils/id'
 import type { DraftDecision } from '../components/DraftSheet'
 import type { PendingOtp } from '../components/OtpSheet'
 import type { AgentResponse, PaymentDraft, ResponseKind } from '../types'
@@ -32,7 +33,7 @@ export interface AssistantChatState {
 }
 
 export function useAssistantChat(clientId: number): AssistantChatState {
-  const [sessionId] = useState(() => crypto.randomUUID())
+  const [sessionId] = useState(() => newId())
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null)
@@ -51,7 +52,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
   }, [])
 
   const appendAssistant = useCallback((resp: AgentResponse) => {
-    const id = crypto.randomUUID()
+    const id = newId()
     setMessages((prev) => [
       ...prev,
       {
@@ -69,7 +70,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
     setMessages((prev) => [
       ...prev,
       {
-        id: crypto.randomUUID(),
+        id: newId(),
         role: 'assistant',
         text: 'Помощник временно недоступен. Проверьте соединение с сервером и попробуйте снова.',
         kind: 'error',
@@ -83,7 +84,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
       if (!text || busyRef.current) return
       busyRef.current = true
       setBusy(true)
-      setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text }])
+      setMessages((prev) => [...prev, { id: newId(), role: 'user', text }])
 
       void api
         .chat(sessionId, clientId, text)
@@ -276,7 +277,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
-    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', text: 'Почему ты так решил?' }])
+    setMessages((prev) => [...prev, { id: newId(), role: 'user', text: 'Почему ты так решил?' }])
 
     void api
       .explain(sessionId)

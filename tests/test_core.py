@@ -192,3 +192,11 @@ def test_confirmation_events_have_request_id(agent):
     agent.confirm("s", draft.draft_id, True)
     granted = [e for e in read_events() if e.event == "confirmation_granted"]
     assert granted and all(e.request_id for e in granted)
+
+
+def test_find_skips_unsent_draft(agent):
+    """Живой прогон: после отказа от черновика Бете «последний платёж Бете» возвращал этот черновик (24.11)."""
+    draft = agent.handle("s", 2000000020, "Повтори последний платёж Бете").draft
+    agent.confirm("s", draft.draft_id, False)
+    r = agent.handle("s2", 2000000020, "Найди последний платёж Бете")
+    assert "16.11.2026" in r.text and "1 950,00" in r.text and "Готов к подписанию" not in r.text
