@@ -45,6 +45,12 @@ Mock-банк (FastAPI) по спецификациям `docs/spec/api-*.md` н�
   «недостаточно средств» → 422 (в spec такого кода нет); валюта документа и счёта не сверяется.
 - `GET /documents/{docId}` в spec нет — не реализован.
 
+## Плановые платежи (D-012, наше расширение)
+`GET /api/v1/clients/{id}/scheduled-payments?dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD` — будущие списания клиента из
+`data/fixtures/scheduled_payments.json` (синтетика, `"source": "synthetic"`). Заголовки и доступ — как у документов
+(404 неизвестный клиент, 403 чужой X-Client-Id, 400 неверная дата или dateFrom > dateTo). Границы дат включительно по `due_date`,
+порядок — по `due_date`, затем `id`. Нет плановых — `[]`. Этого эндпоинта нет в spec организаторов.
+
 ## Коды ответов: эндпоинт × код → тест
 Тесты лежат в `tests/test_mock_bank_<имя>.py`; в клетках сокращение `<имя>::<тест>`:
 `auth`, `balance`, `documents`, `create`, `fill`, `sign`, `faults`, `audit`, `codes`.
@@ -59,6 +65,7 @@ Mock-банк (FastAPI) по спецификациям `docs/spec/api-*.md` н�
 | GET `/clients/{id}/counterparties` | codes::test_counterparties_200_400_403_404 | то же; codes::test_400_without_request_id | codes::test_401_without_token | то же | то же | — | — |
 | GET `/accounts/{acc}/balance` | balance::test_valid_account_returns_string_balance; auth::test_balance_depends_on_client_id | balance::test_short_iban_is_400; balance::test_lowercase_and_wrong_length_are_400; контрольная сумма — не имитируем (счета синтетические) | codes::test_401_without_token | balance::test_foreign_account_is_403 | balance::test_valid_mask_unknown_account_is_404 | — | — |
 | GET `/clients/{id}/documents` | documents::test_no_filters_returns_all_newest_first (+ фильтры в том же файле) | documents::test_bad_dates_are_400; documents::test_bad_pagination_is_400 | codes::test_401_without_token | documents::test_access_check_kept | то же | — | — |
+| GET `/clients/{id}/scheduled-payments` (D-012, вне spec) | scheduled::test_client_20_sorted_and_copies; scheduled::test_client_without_plans_is_empty | scheduled::test_bad_dates_are_400 | scheduled::test_missing_headers | scheduled::test_foreign_client_is_403 | scheduled::test_unknown_client_is_404 | — | — |
 | POST `/clients/{id}/documents` | create::test_create_returns_201_location_and_first_id | create::test_bad_doc_type_and_service_type_are_400; create::test_bad_json_body_is_400 | codes::test_401_without_token | create::test_foreign_and_unknown_client (403 = чужой X-Client-Id, не права `customerCreatorId`) | create::test_foreign_and_unknown_client; пользователь `customerCreatorId` — не имитируем (нет справочника сотрудников) | create::test_same_key_other_body_is_409 | — |
 | PATCH `/clients/{id}/documents/{docId}` | fill::test_full_patch_makes_ready_to_sign | fill::test_duplicate_enum_name_is_400; fill::test_read_only_and_unknown_attrs_are_400; codes::test_patch_400_on_broken_body | codes::test_401_without_token | fill::test_unknown_or_foreign_document_is_404_and_foreign_client_403 | то же | fill::test_executed_document_is_409 | fill::test_bad_amount_is_422; fill::test_bad_iban_is_422; fill::test_foreign_debit_account_is_422 |
 | POST `/clients/{id}/documents/{docId}/sign` | sign::test_full_cycle_create_patch_sign | codes::test_sign_400_on_broken_body; неверный Base64 подписи — не имитируем (подпись — OTP-код) | codes::test_401_without_token | sign::test_unknown_document_404_and_foreign_client_403; права/лимит по роли `signerId` — не имитируем (нет матрицы подписей) | sign::test_unknown_document_404_and_foreign_client_403 | sign::test_second_sign_is_409_and_balance_unchanged; sign::test_incomplete_draft_is_409; sign::test_executed_fixture_document_is_409 | sign::test_wrong_code_is_422_and_status_kept; sign::test_wrong_sign_type_is_422; sign::test_insufficient_funds_is_422_and_balance_unchanged |
