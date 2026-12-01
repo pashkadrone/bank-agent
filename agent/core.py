@@ -1,0 +1,548 @@
+"""Настоящий агент (L-04): BankAgent реализует contracts.agent.AgentProtocol. ВЛАДЕЛЕЦ: lead.
+
+Сейчас готово: поиск платежа, остаток, объяснение по trace. Остальные сценарии — заглушки с номером задачи.
+Деньги считает только код (Decimal), реквизиты берутся только из ответов банка.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Literal
+
+from agent.bank_client import BankClient, BankError, CallInfo
+from agent.intents import Intent, IntentType
+from agent.llm import LLMClient
+from agent.nlu import parse_intent
+from agent.rules import resolve_counterparty_text
+from agent.validation import CounterpartyMatch, MatchStatus, normalize_name, resolve_counterparty
+from contracts.agent import AgentResponse, Basis, PaymentDraft, ResponseKind, StepKind, TraceStep
+from contracts.audit import AuditEvent, EventType, write_event
+from contracts.bank import Attr, Counterparty, Document
+
+BankFactory = Callable[[int, str], BankClient]
+
+CURRENCIES = {"933": "BYN", "840": "USD", "978": "EUR", "643": "RUB"}
+MONTHS_NOM = [
+    "январь", "февраль", "март", "апрель", "май", "июнь",
+    "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
+]  # fmt: skip
+SOURCE_LABELS = {"rules": "правила", "llm": "локальная LLM", "rules_fallback": "правила (LLM недоступна)"}
+
+CAPABILITIES = (
+    "Я умею: найти платёж, повторить платёж, перевести деньги, проверить остаток, сделать прогноз до конца месяца."
+)
+CAPABILITY_EXAMPLES = [
+    "Найди мой последний платёж поставщику",
+    "Повтори последний платёж Гамме",
+    "Переведи 500 BYN ООО Альфа",
+    "Сколько у меня денег?",
+    "Хватит ли мне денег до конца месяца?",
+]
+RETRY_PHRASES = {"повторить", "повтори попытку", "повторить попытку", "попробуй еще раз", "попробовать еще раз"}
+ALL_TIME_PHRASES = {"искать за все время", "найди за все время", "за все время", "поищи за все время"}
+OTHER_CP_PHRASES = {"выбрать другого контрагента", "другого контрагента", "другой контрагент"}
+
+
+# ---------- Вспомогательные функции ----------
+
+
+def format_money(value: Decimal, currency: str = "BYN") -> str:
+    """Decimal('6750.80') -> '6 750,80 BYN'."""
+    return f"{value:,.2f}".replace(",", " ").replace(".", ",") + f" {currency}"
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", " ", text.lower().replace("ё", "е")).strip(" .!?")
+
+
+def _doc_date(doc: Document) -> date:
+    try:
+        return datetime.strptime(doc.attr(Attr.DOC_DATE) or "", "%d.%m.%Y").date()
+    except ValueError:
+        return date.min
+
+
+def _doc_amount(doc: Document) -> Decimal:
+    try:
+        return Decimal(doc.attr(Attr.AMOUNT) or "0")
+    except InvalidOperation:
+        return Decimal(0)
+
+
+def _doc_currency(doc: Document) -> str:
+    return CURRENCIES.get(doc.attr(Attr.CURRENCY_CODE) or "933", "BYN")
+
+
+def _period_label(start: date | None, end: date | None) -> str:
+    """«октябрь 2026» для целого месяца, иначе «с 01.11.2026 по 15.11.2026»."""
+    if start is None or end is None:
+        return ""
+    if start.day == 1 and start.year == end.year and start.month == end.month and (end.month != 12 or end.day == 31):
+        next_first = date(end.year + (end.month == 12), end.month % 12 + 1, 1)
+        if (next_first - end).days == 1:
+            return f"{MONTHS_NOM[start.month - 1]} {start.year}"
+    if start == end:
+        return start.strftime("%d.%m.%Y")
+    return f"с {start.strftime('%d.%m.%Y')} по {end.strftime('%d.%m.%Y')}"
+
+
+def _unique(items: list[str]) -> list[str]:
+    return list(dict.fromkeys(i for i in items if i))
+
+
+class Trace:
+    """Накопитель шагов с автонумерацией."""
+
+    def __init__(self, initial: list[TraceStep] | None = None) -> None:
+        self.steps: list[TraceStep] = []
+        for step in initial or []:
+            self.steps.append(step.model_copy(update={"n": len(self.steps) + 1}))
+
+    def add(
+        self,
+        kind: StepKind,
+        title: str,
+        detail: str = "",
+        basis: Basis = Basis.FACT,
+        *,
+        call: CallInfo | None = None,
+        source: str | None = None,
+        http_status: int | None = None,
+        data: dict | None = None,
+    ) -> None:
+        self.steps.append(
+            TraceStep(
+                n=len(self.steps) + 1,
+                kind=kind,
+                title=title,
+                detail=detail,
+                basis=basis,
+                source=source or (call.source if call else None),
+                http_status=http_status if http_status is not None else (call.status if call else None),
+                data=data or {},
+            )
+        )
+
+
+# ---------- Состояние ----------
+
+
+@dataclass
+class SessionState:
+    client_id: int
+    last_intent: Intent | None = None
+    last_trace: list[TraceStep] = field(default_factory=list)
+    last_response: AgentResponse | None = None
+    awaiting: Literal["counterparty"] | None = None
+    awaiting_intent: Intent | None = None  # отложенный сценарий, ждущий ответа
+    awaiting_trace: list[TraceStep] = field(default_factory=list)  # шаги до уточнения
+    pending_draft: PaymentDraft | None = None  # TODO L-05/L-06: черновик, ожидающий «да/нет»
+    retry_intent: Intent | None = None  # «повторяемый» запрос после ошибки банка (L-09)
+
+
+@dataclass
+class Context:
+    """Справочники клиента, загруженные один раз за сценарий."""
+
+    counterparties: list[Counterparty] = field(default_factory=list)
+    documents: list[Document] = field(default_factory=list)
+    docs_error: BankError | None = None
+    docs_call: CallInfo | None = None
+
+    @property
+    def names(self) -> list[str]:
+        names = [c.name for c in self.counterparties] + [d.attr(Attr.CONTRAGENT) or "" for d in self.documents]
+        return _unique(names)
+
+
+class BankAgent:
+    def __init__(
+        self,
+        *,
+        bank_factory: BankFactory | None = None,
+        llm: LLMClient | None | Literal["auto"] = "auto",
+    ) -> None:
+        self._bank_factory: BankFactory = bank_factory or (lambda cid, sid: BankClient(cid, session_id=sid))
+        if llm == "auto":
+            llm = None if os.environ.get("AGENT_LLM", "") == "off" else LLMClient()
+        self._llm: LLMClient | None = llm
+        self._sessions: dict[str, SessionState] = {}
+
+    # ---------- AgentProtocol ----------
+
+    def handle(self, session_id: str, client_id: int, message: str) -> AgentResponse:
+        state = self._state(session_id, client_id)
+        bank = self._bank_factory(client_id, session_id)
+        plain = _plain(message)
+
+        ctx = self._load_context(bank)
+        intent, source = self._understand(state, message, plain, ctx)
+        self._audit_intent(session_id, client_id, intent, source)
+
+        if intent.type == IntentType.EXPLAIN:  # объяснение не затирает «последний сценарий»
+            return self.explain(session_id)
+
+        carried = state.awaiting_trace if state.awaiting and state.awaiting_intent else []
+        state.awaiting, state.awaiting_intent, state.awaiting_trace = None, None, []
+        state.retry_intent = None  # при новой ошибке _bank_error выставит его снова
+        if intent.type != IntentType.UNKNOWN:
+            state.last_intent = intent
+
+        trace = Trace(carried)
+        try:
+            response = self._dispatch(state, bank, ctx, intent, trace)
+        except BankError as err:
+            response = self._bank_error(state, intent, err, trace)
+
+        if bank.last_call is not None:
+            response.request_id = bank.last_call.request_id
+        response.trace = trace.steps
+        state.last_trace = trace.steps
+        state.last_response = response
+        return response
+
+    def confirm(self, session_id: str, draft_id: str, approved: bool) -> AgentResponse:
+        # TODO L-06: draft_id == state.pending_draft -> CONFIRMATION_*, sign_document только при approved=True.
+        state = self._sessions.get(session_id)
+        client_id = state.client_id if state else None
+        write_event(
+            AuditEvent(
+                event=EventType.PAYMENT_BLOCKED,
+                actor="agent",
+                session_id=session_id,
+                client_id=client_id,
+                document_id=int(draft_id) if draft_id.isdigit() else None,
+                details={"reason": "no_pending_draft", "approved": approved, "draft_id": draft_id},
+            )
+        )
+        return AgentResponse(
+            kind=ResponseKind.ANSWER,
+            text="Нет платежа, ожидающего подтверждения. Ничего не отправлено.",
+            trace=[
+                TraceStep(
+                    n=1,
+                    kind=StepKind.CONFIRMATION,
+                    title="Подтверждать нечего",
+                    detail="Черновика с таким номером у меня нет, подпись не выполнялась.",
+                    basis=Basis.GAP,
+                )
+            ],
+        )
+
+    def explain(self, session_id: str) -> AgentResponse:
+        """Простое объяснение по trace последнего сценария (шаблон, без LLM). Полная версия — L-10."""
+        state = self._sessions.get(session_id)
+        if state is None or not state.last_trace:
+            return AgentResponse(kind=ResponseKind.ANSWER, text="Пока нечего объяснять — задайте мне вопрос.")
+        steps = state.last_trace
+        parts: list[str] = []
+
+        facts = [s for s in steps if s.basis == Basis.FACT and s.source]
+        if facts:
+            lines = [
+                f"- {s.title}: `{s.source}`"
+                + (f" (HTTP {s.http_status})" if s.http_status else "")
+                + (f" — {s.detail}" if s.detail else "")
+                for s in facts
+            ]
+            parts.append("**Какие данные получил**\n" + "\n".join(lines))
+        parts.append(
+            "**Что сделал**\n" + "\n".join(f"{s.n}. {s.title}" + (f" — {s.detail}" if s.detail else "") for s in steps)
+        )
+        for basis, header in ((Basis.ASSUMPTION, "**Допущения**"), (Basis.GAP, "**Чего не хватило**")):
+            found = [s for s in steps if s.basis == basis]
+            if found:
+                parts.append(
+                    header + "\n" + "\n".join(f"- {s.title}" + (f": {s.detail}" if s.detail else "") for s in found)
+                )
+        return AgentResponse(kind=ResponseKind.ANSWER, text="\n\n".join(parts), trace=steps)
+
+    # ---------- Состояние и понимание ----------
+
+    def _state(self, session_id: str, client_id: int) -> SessionState:
+        state = self._sessions.get(session_id)
+        if state is None or state.client_id != client_id:
+            state = SessionState(client_id=client_id)
+            self._sessions[session_id] = state
+        return state
+
+    def _understand(self, state: SessionState, message: str, plain: str, ctx: Context) -> tuple[Intent, str]:
+        """Вернуть (намерение, источник разбора). Учитывает контекст диалога."""
+        if state.retry_intent is not None and plain in RETRY_PHRASES:
+            return state.retry_intent, "retry"
+        last = state.last_intent
+        if last is not None and last.type == IntentType.FIND_PAYMENT and last.counterparty:
+            if plain in ALL_TIME_PHRASES:
+                return last.model_copy(update={"period_from": None, "period_to": None, "period_text": None}), "context"
+        if last is not None and last.type == IntentType.FIND_PAYMENT and plain in OTHER_CP_PHRASES:
+            return last.model_copy(update={"counterparty": None}), "context"
+
+        intent = parse_intent(message, counterparties=ctx.names, llm=self._llm)
+        pending = state.awaiting_intent
+        if state.awaiting == "counterparty" and pending is not None:
+            same_without_cp = intent.type == pending.type and not intent.counterparty
+            if intent.type == IntentType.UNKNOWN or same_without_cp:
+                name = resolve_counterparty_text(message, ctx.names) or message.strip()
+                return pending.model_copy(update={"counterparty": name}), "context"
+        return intent, intent.source
+
+    def _audit_intent(self, session_id: str, client_id: int, intent: Intent, source: str) -> None:
+        # Текст сообщения в аудит не пишем: только тип намерения и источник разбора.
+        write_event(
+            AuditEvent(
+                event=EventType.INTENT,
+                actor="agent",
+                session_id=session_id,
+                client_id=client_id,
+                details={
+                    "intent": intent.type.value,
+                    "source": source,
+                    "has_counterparty": bool(intent.counterparty),
+                    "has_period": intent.period_from is not None,
+                },
+            )
+        )
+
+    # ---------- Загрузка справочников ----------
+
+    def _load_context(self, bank: BankClient) -> Context:
+        """Контрагенты и история — нужны разбору запроса. Банк недоступен — разбираем без имён."""
+        ctx = Context()
+        try:
+            ctx.counterparties = bank.get_counterparties()
+        except BankError:
+            pass
+        try:
+            ctx.documents = bank.get_documents()
+            ctx.docs_call = bank.last_call
+        except BankError as err:
+            ctx.docs_error = err
+        return ctx
+
+    # ---------- Маршрутизация ----------
+
+    def _dispatch(
+        self, state: SessionState, bank: BankClient, ctx: Context, intent: Intent, trace: Trace
+    ) -> AgentResponse:
+        kind = intent.type
+        if kind == IntentType.FIND_PAYMENT:
+            return self._find_payment(state, bank, ctx, intent, trace)
+        if kind == IntentType.BALANCE:
+            return self._balance(state, bank, intent, trace)
+        if kind == IntentType.UNKNOWN:
+            trace.add(StepKind.CLARIFY, "Не понял запрос", "Не нашёл в сообщении знакомого действия.", Basis.GAP)
+            return AgentResponse(
+                kind=ResponseKind.CLARIFICATION, text=CAPABILITIES, suggestions=list(CAPABILITY_EXAMPLES)
+            )
+        # TODO: REPEAT_PAYMENT — L-05, NEW_PAYMENT — L-05/L-06, FORECAST — L-07/L-08, CONFIRM_YES/NO — L-06.
+        trace.add(StepKind.INTENT, f"Понял запрос: {kind.value}", "Этот сценарий ещё не готов.", Basis.USER)
+        return AgentResponse(
+            kind=ResponseKind.ANSWER, text="Этот сценарий скоро появится.", suggestions=list(CAPABILITY_EXAMPLES[:1])
+        )
+
+    # ---------- Поиск платежа ----------
+
+    def _find_payment(
+        self, state: SessionState, bank: BankClient, ctx: Context, intent: Intent, trace: Trace
+    ) -> AgentResponse:
+        period = _period_label(intent.period_from, intent.period_to)
+        parts = [f"контрагент — {intent.counterparty}" if intent.counterparty else "контрагент не указан"]
+        if intent.period_from:
+            parts.append(f"период — {period}")
+        trace.add(StepKind.INTENT, "Понял запрос: найти платёж", "; ".join(parts), Basis.USER)
+
+        if not intent.counterparty:
+            return self._ask_counterparty(state, ctx, intent, trace)
+
+        if ctx.docs_error is not None:
+            raise ctx.docs_error
+
+        docs, call = ctx.documents, ctx.docs_call
+        if intent.period_from or intent.period_to:
+            docs = bank.get_documents(
+                date_from=intent.period_from.isoformat() if intent.period_from else None,
+                date_to=intent.period_to.isoformat() if intent.period_to else None,
+            )
+            call = bank.last_call
+        received = len(docs)
+        docs = [d for d in docs if self._in_period(d, intent)]  # mock-банк пока не фильтрует — делаем сами
+        detail = f"получено {received} документов"
+        if len(docs) != received:
+            detail += f", в периоде {period}: {len(docs)}"
+        trace.add(
+            StepKind.API_CALL, "Получил историю платежей", detail, Basis.FACT, call=call, data={"count": received}
+        )
+
+        match = resolve_counterparty(intent.counterparty, ctx.counterparties, ctx.documents)
+        option_name, unp = self._pick_option(match)
+        if option_name is None:
+            trace.add(StepKind.CLARIFY, "Не удалось однозначно определить получателя", match.message, Basis.GAP)
+            return self._clarify(state, intent, trace, match.message, match.suggestions)
+        intent = intent.model_copy(update={"counterparty": option_name})
+        state.last_intent = intent  # с каноническим именем: «Искать за всё время» продолжит поиск
+        warning = match.message if match.status == MatchStatus.HISTORY_ONLY else None
+        trace.add(
+            StepKind.VALIDATION,
+            f"Определил получателя: {option_name}",
+            warning or f"УНП {unp}, найден в справочнике.",
+            Basis.GAP if warning else Basis.FACT,
+        )
+        found = self._filter_by_counterparty(docs, option_name, unp)
+        return self._answer_find(bank, intent, option_name, found, call, period, warning, trace)
+
+    @staticmethod
+    def _in_period(doc: Document, intent: Intent) -> bool:
+        d = _doc_date(doc)
+        if intent.period_from and d < intent.period_from:
+            return False
+        return not (intent.period_to and d > intent.period_to)
+
+    @staticmethod
+    def _pick_option(match: CounterpartyMatch) -> tuple[str | None, str]:
+        """Имя и УНП получателя. Несколько счетов одного УНП — не неоднозначность."""
+        if match.status in (MatchStatus.FOUND, MatchStatus.HISTORY_ONLY) and match.candidates:
+            return match.candidates[0].name, match.candidates[0].unp
+        if match.status == MatchStatus.AMBIGUOUS and len({c.unp for c in match.candidates}) == 1:
+            return match.candidates[0].name, match.candidates[0].unp
+        return None, ""
+
+    @staticmethod
+    def _filter_by_counterparty(docs: list[Document], name: str, unp: str) -> list[Document]:
+        norm = normalize_name(name)
+        found = [
+            d
+            for d in docs
+            if (unp and d.attr(Attr.CONTRAGENT_UNP) == unp) or normalize_name(d.attr(Attr.CONTRAGENT) or "") == norm
+        ]
+        return sorted(found, key=lambda d: (_doc_date(d), d.id), reverse=True)
+
+    def _ask_counterparty(self, state: SessionState, ctx: Context, intent: Intent, trace: Trace) -> AgentResponse:
+        names = ctx.names
+        listing = f" — у вас платежи в адрес: {', '.join(names)}" if names else ""
+        reason = (
+            f"без получателя нельзя выбрать нужный платёж из {len(ctx.documents)} документов"
+            if ctx.documents
+            else "без получателя нельзя выбрать нужный платёж"
+        )
+        trace.add(StepKind.CLARIFY, "Спросил, какой контрагент нужен", reason.capitalize() + ".", Basis.GAP)
+        return self._clarify(state, intent, trace, f"Уточните контрагента{listing}", names)
+
+    @staticmethod
+    def _clarify(state: SessionState, intent: Intent, trace: Trace, text: str, suggestions: list[str]) -> AgentResponse:
+        state.awaiting = "counterparty"
+        state.awaiting_intent = intent
+        state.awaiting_trace = list(trace.steps)
+        return AgentResponse(kind=ResponseKind.CLARIFICATION, text=text, suggestions=list(suggestions))
+
+    def _answer_find(
+        self,
+        bank: BankClient,
+        intent: Intent,
+        name: str,
+        found: list[Document],
+        call: CallInfo | None,
+        period: str,
+        warning: str | None,
+        trace: Trace,
+    ) -> AgentResponse:
+        tail = f"\n\n⚠️ {warning}" if warning else ""
+        if not found:
+            where = f" за {period}" if period else ""
+            trace.add(
+                StepKind.DECISION,
+                f"Платежей {name}{where} нет",
+                "В полученной истории нет платежей этому контрагенту в запрошенном периоде.",
+                Basis.GAP,
+            )
+            suggestions = ["Искать за всё время"] if period else []
+            suggestions.append("Выбрать другого контрагента")
+            return AgentResponse(
+                kind=ResponseKind.ANSWER,
+                text=f"Платежей {name}{where} не нашёл. Изменить период или контрагента?{tail}",
+                suggestions=suggestions,
+            )
+
+        doc = found[0]
+        candidates = [{"id": d.id, "date": d.attr(Attr.DOC_DATE), "amount": d.attr(Attr.AMOUNT)} for d in found]
+        title = (
+            f"Выбрал самый поздний из {len(found)} платежей {name}"
+            if len(found) > 1
+            else f"Нашёл единственный платёж {name}"
+        )
+        trace.add(
+            StepKind.DECISION,
+            title,
+            "При равенстве дат берётся больший номер документа.",
+            Basis.FACT,
+            data={"selected_id": doc.id, "candidates": candidates},
+        )
+        amount = format_money(_doc_amount(doc), _doc_currency(doc))
+        purpose = doc.attr(Attr.PURPOSE)
+        number = doc.attr(Attr.DOC_NUMBER)
+        src = call.source if call else "GET .../documents"
+        text = (
+            f"Последний платёж **{name}**: **{doc.attr(Attr.DOC_DATE)}**, **{amount}**"
+            + (f" — «{purpose}»" if purpose else "")
+            + f". Статус: {doc.status.name}.{tail}\n\n"
+            + f"_Источник: {src}, документ № {number} (id {doc.id})._"
+        )
+        return AgentResponse(
+            kind=ResponseKind.ANSWER, text=text, suggestions=["Повтори этот платёж", "Почему ты так решил?"]
+        )
+
+    # ---------- Остаток ----------
+
+    def _balance(self, state: SessionState, bank: BankClient, intent: Intent, trace: Trace) -> AgentResponse:
+        trace.add(StepKind.INTENT, "Понял запрос: узнать остаток", "", Basis.USER)
+        client = bank.get_client()
+        trace.add(StepKind.API_CALL, "Получил счета клиента", f"счетов: {len(client.accounts)}", call=bank.last_call)
+        if not client.accounts:
+            trace.add(StepKind.DECISION, "У клиента нет счетов", "Остаток посчитать не из чего.", Basis.GAP)
+            return AgentResponse(kind=ResponseKind.ANSWER, text="У вас нет счетов, поэтому остатка нет.")
+        totals: dict[str, Decimal] = {}
+        lines: list[str] = []
+        for account in client.accounts:
+            bal = bank.get_balance(account)
+            value = Decimal(bal.balance)
+            cur = bal.currency.alphaCode
+            totals[cur] = totals.get(cur, Decimal(0)) + value
+            trace.add(
+                StepKind.API_CALL, f"Остаток по счёту …{account[-4:]}", format_money(value, cur), call=bank.last_call
+            )
+            lines.append(f"- …{account[-8:]}: {format_money(value, cur)}")
+        total_text = " + ".join(format_money(v, c) for c, v in totals.items())
+        trace.add(StepKind.CALCULATION, "Сложил остатки по счетам", total_text, Basis.FACT)
+        text = f"Всего на счетах: **{total_text}**.\n\n" + "\n".join(lines)
+        return AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=["Хватит ли мне денег до конца месяца?"])
+
+    # ---------- Ошибки банка (основа L-09) ----------
+
+    def _bank_error(self, state: SessionState, intent: Intent, err: BankError, trace: Trace) -> AgentResponse:
+        what, effect = {
+            IntentType.BALANCE: ("получить остаток по счетам", "не могу назвать сумму"),
+            IntentType.FIND_PAYMENT: ("получить историю платежей", "не могу найти платёж"),
+        }.get(intent.type, ("получить данные из банка", "не могу выполнить запрос"))
+        trace.add(
+            StepKind.ERROR,
+            "Банк вернул ошибку",
+            f"{err.human_message} (HTTP {err.status})",
+            Basis.FACT,
+            source=f"GET {err.path}",
+            http_status=err.status,
+        )
+        suggestions: list[str] = []
+        if err.retryable:
+            state.retry_intent = intent
+            suggestions = ["Повторить"]
+        else:
+            state.retry_intent = None
+        return AgentResponse(
+            kind=ResponseKind.ERROR,
+            text=f"{err.human_message} Я не смог {what}, поэтому {effect}.",
+            suggestions=suggestions,
+        )
