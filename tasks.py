@@ -77,7 +77,29 @@ def lan_ip() -> str:
             return "<IP>"
 
 
+def busy_ports(ports: tuple[int, ...] = (8000, 8001, 5173)) -> list[int]:
+    """Порты, на которых уже кто-то слушает (на Windows сироты uvicorn держат порт, и запросы уходят в старый код)."""
+    import socket
+
+    busy = []
+    for port in ports:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.3)
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                busy.append(port)
+    return busy
+
+
 def start_all() -> None:
+    busy = busy_ports()
+    if busy:
+        ports = ", ".join(map(str, busy))
+        print(f"✗ Порты уже заняты: {ports} — похоже, демо уже запущено или остались старые процессы.")
+        if os.name == "nt":
+            print("  Найти и убить: netstat -ano | findstr :8001, затем taskkill /PID <номер> /F (см. docs/run.md)")
+        else:
+            print("  Найти и убить: lsof -ti :8000 -ti :8001 -ti :5173 | xargs kill")
+        sys.exit(1)
     # Ctrl+C и закрытие окна терминала одинаково останавливают все три процесса.
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
