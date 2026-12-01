@@ -1,0 +1,749 @@
+2000000030
+{
+  "documents": [
+    {
+      "id": 20095204,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по договору № 101 от 01.11.2026 за химреактивы"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "12.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026124"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962750139330010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО АСТРА"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000107"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "14500.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "12.11.2026 09:15:10"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "12.11.2026 09:17:42"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095204"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095205,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Доплата по договору № 101 от 01.11.2026 за химреактивы"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "14.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026125"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY03BPSB30121692710539330020"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО АСТРА"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000107"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "6300.50"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "14.11.2026 11:20:05"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "14.11.2026 11:22:18"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095205"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": true
+    },
+    {
+      "id": 20095206,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по счету № 215 от 10.11.2026 за лабораторное оборудование"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "16.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026126"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121862741144130010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Тета"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000108"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "28900.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "16.11.2026 10:05:30"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "16.11.2026 10:08:11"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095206"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095207,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по акту № 48 от 17.11.2026 за пусконаладочные работы"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "18.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026127"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY03BPSB30121629701539330021"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Тета"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000108"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "7450.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "18.11.2026 14:30:00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "18.11.2026 14:32:15"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095207"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095208,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по договору № 62 от 03.11.2026 за тару и упаковку"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "19.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026128"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962750139330010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Каппа"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000109"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "9800.25"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "19.11.2026 11:12:44"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "19.11.2026 11:15:02"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095208"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": true
+    },
+    {
+      "id": 20095209,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Аванс по спецификации № 4 к договору № 62 от 03.11.2026"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "20.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026129"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY03BPSB30121692710539330020"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Каппа"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000109"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "5120.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "20.11.2026 15:40:19"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "20.11.2026 15:42:50"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095209"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095210,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по счету № 309 от 18.11.2026 за транспортные услуги"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "21.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026130"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121862741144130010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Омикрон"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000110"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "4350.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "21.11.2026 10:25:12"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "21.11.2026 10:27:39"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095210"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095211,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "776504749"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по счету № 315 от 20.11.2026 за экспедирование грузов"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "23.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026131"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY03BPSB30121629701539330021"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Омикрон"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000110"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "3890.60"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "23.11.2026 11:50:00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "23.11.2026 11:52:14"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095211"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000030,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    }
+  ]
+}

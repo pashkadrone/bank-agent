@@ -1,0 +1,191 @@
+2000000022
+{
+  "documents": [
+    {
+      "id": 20095202,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "915081561"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по договору № 34 от 09.11.2026 за товар"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "18.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026122"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962750139330011"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Дзета"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000106"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "1780.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "18.11.2026 10:05:14"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "18.11.2026 10:07:32"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095202"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000022,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095203,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "915081561"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по счету № 56 от 19.11.2026 за услуги логистики"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "20.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026123"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962750139330011"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Дзета"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000106"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "920.40"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "20.11.2026 13:40:22"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "20.11.2026 13:42:10"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095203"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000022,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": true
+    }
+  ]
+}

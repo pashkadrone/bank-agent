@@ -1,0 +1,66 @@
+"""Базовые тесты каркаса: фикстуры читаются контрактами, mock-банк и FakeAgent работают."""
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from agent.fake_agent import FakeAgent
+from agent.server import app as agent_app
+from contracts.agent import ResponseKind
+from contracts.bank import Balance, Client, Counterparty, Document
+from mock_bank.app import app
+
+FIX = Path(__file__).resolve().parent.parent / "data" / "fixtures"
+bank = TestClient(app)
+
+
+def test_fixtures_match_contracts():
+    clients = [Client(**c) for c in json.loads((FIX / "clients.json").read_text())]
+    assert len(clients) == 10
+    balances = [Balance(**b) for b in json.loads((FIX / "balances.json").read_text())]
+    assert all("." in b.balance for b in balances)
+    for cps in json.loads((FIX / "counterparties.json").read_text()).values():
+        [Counterparty(**c) for c in cps]
+    docs = json.loads((FIX / "documents.json").read_text())
+    assert sum(len(v) for v in docs.values()) == 30
+    for items in docs.values():
+        [Document(**d) for d in items]
+
+
+def test_bank_client_and_404():
+    assert bank.get("/api/v1/clients/2000000020").status_code == 200
+    r = bank.get("/api/v1/clients/1")
+    assert r.status_code == 404
+    assert r.json()["status"] == 404
+
+
+def test_bank_documents():
+    r = bank.get("/api/v1/clients/2000000020/documents")
+    assert r.status_code == 200
+    assert len(r.json()) == 6
+
+
+def test_fake_agent_confirmation_flow():
+    a = FakeAgent()
+    r = a.handle("s", 2000000020, "Повтори последний платёж Гамме")
+    assert r.kind == ResponseKind.CONFIRMATION_REQUIRED and r.draft is not None
+    assert a.confirm("s", r.draft.draft_id, approved=False).kind == ResponseKind.ANSWER
+
+
+def test_fake_agent_clarifies():
+    assert FakeAgent().handle("s", 2000000020, "переведи денег").kind == ResponseKind.CLARIFICATION
+
+
+def test_agent_http_api():
+    api = TestClient(agent_app)
+    r = api.post(
+        "/api/chat", json={"session_id": "s", "client_id": 2000000020, "message": "Повтори последний платёж Гамме"}
+    )
+    assert r.status_code == 200 and r.json()["kind"] == "confirmation_required"
+    draft_id = r.json()["draft"]["draft_id"]
+    r = api.post("/api/confirm", json={"session_id": "s", "draft_id": draft_id, "approved": False})
+    assert r.json()["kind"] == "answer"
+    clients = api.get("/api/clients").json()
+    vasin = next(c for c in clients if c["id"] == 2000000020)
+    assert [a["balance"] for a in vasin["accounts"]] == ["24950.00", "19830.00"]

@@ -1,0 +1,377 @@
+2000000032
+{
+  "documents": [
+    {
+      "id": 20095218,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "873087569"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по договору № 204 от 05.11.2026 за электротехническое оборудование"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "16.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026138"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962223439330121"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Фобос"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000114"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "24600.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "16.11.2026 09:45:12"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "16.11.2026 09:47:38"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095218"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000032,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095219,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "873087569"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по акту № 73 от 18.11.2026 за монтажные работы"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "19.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026139"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121865434563352010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Фобос"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000114"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "11850.40"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "19.11.2026 14:18:05"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "19.11.2026 14:20:31"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095219"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000032,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": true
+    },
+    {
+      "id": 20095220,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "873087569"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по договору № 118 от 07.11.2026 за кабельную продукцию"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "20.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026140"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121962223439330121"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Деймос"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000115"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "19400.00"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "20.11.2026 11:32:19"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "20.11.2026 11:34:47"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095220"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000032,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    },
+    {
+      "id": 20095221,
+      "attributes": [
+        {
+          "enumName": "PAYMENT_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_UNP",
+          "value": "873087569"
+        },
+        {
+          "enumName": "CONTRAGENT_BANK_NAME",
+          "value": "ОАО 'СБЕР БАНК' Г.МИНСК"
+        },
+        {
+          "enumName": "PAYMENT_PURPOSE",
+          "value": "Оплата по счету № 412 от 21.11.2026 за измерительные приборы"
+        },
+        {
+          "enumName": "PAYMENT_URGENCY",
+          "value": "21"
+        },
+        {
+          "enumName": "CHARGES_TYPE",
+          "value": "1"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_DATE",
+          "value": "23.11.2026"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_NUMBER",
+          "value": "2026141"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_ACCOUNT",
+          "value": "BY02BPSB30121865434563352010"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CUSTOMER_CURRENCY_CODE",
+          "value": "933"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT",
+          "value": "ООО Деймос"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER",
+          "value": "200000115"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+          "value": "BY02BPSB30121962750139330000"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_BIC",
+          "value": "BPSBBY2X"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_CONTRAGENT_BANK_COUNTRY_CODE",
+          "value": "112"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_AMOUNT",
+          "value": "7620.85"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_RECEIVED",
+          "value": "23.11.2026 12:15:10"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DATE_EXECUTION",
+          "value": "23.11.2026 12:17:44"
+        },
+        {
+          "enumName": "COMMON_COLUMNS_DOC_REFERENCE",
+          "value": "IFT0000020095221"
+        }
+      ],
+      "docType": "PAYDOCBY",
+      "status": {
+        "id": 17041,
+        "name": "Исполнен",
+        "businessDescription": null,
+        "iconName": "Success",
+        "statusColor": "#21A19A"
+      },
+      "customerCreatorId": 30700047,
+      "postClientCreatorId": 2000000032,
+      "serviceType": "MOBILE_CLIENT",
+      "isFavorite": false
+    }
+  ]
+}

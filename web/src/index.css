@@ -1,0 +1,19 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1a1a1a;
+  background: #f5f6f8;
+}
+body { margin: 0; }
+.app { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+.chat { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.msg.user { align-self: flex-end; }
+.msg.assistant { align-self: flex-start; max-width: 90%; }
+.bubble { padding: 10px 14px; border-radius: 12px; background: #fff; white-space: pre-wrap; }
+.msg.user .bubble { background: #2b7de9; color: #fff; }
+.draft { margin-top: 8px; padding: 14px; border: 1px solid #2b7de9; border-radius: 12px; background: #fff; }
+.draft-amount { font-size: 24px; font-weight: 700; }
+.muted { color: #666; margin-top: 4px; }
+.row { display: flex; gap: 8px; margin-top: 10px; }
+input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; }
+button { padding: 10px 14px; border-radius: 8px; border: 0; background: #2b7de9; color: #fff; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
