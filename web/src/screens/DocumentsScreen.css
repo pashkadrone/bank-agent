@@ -1,0 +1,435 @@
+/* Экран «Документы / Статусы документов» (F-06, по образцу slide-06.jpg) */
+
+.docs-screen {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(90% 35% at 15% 40%, rgba(255, 224, 214, 0.24) 0%, rgba(255, 224, 214, 0) 70%),
+    radial-gradient(80% 35% at 88% 72%, rgba(196, 238, 228, 0.28) 0%, rgba(196, 238, 228, 0) 72%),
+    var(--surface-muted);
+  animation: screen-enter 180ms var(--ease-smooth) both;
+}
+
+/* Верхняя шапка + строка чипсов */
+.docs-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(242, 244, 245, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(15, 59, 69, 0.04);
+  padding: 12px 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.docs-topbar {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  padding: 0 14px;
+}
+
+.docs-title {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.docs-filter-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.docs-filter-btn:hover {
+  background: rgba(26, 26, 26, 0.06);
+}
+
+.docs-filter-btn:active {
+  transform: scale(0.95);
+}
+
+.docs-filter-btn.has-filter {
+  color: var(--accent-dark);
+  background: rgba(33, 161, 154, 0.12);
+}
+
+/* Горизонтальная строка фильтр-чипсов */
+.docs-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 14px 2px;
+  scrollbar-width: none;
+}
+
+.docs-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.docs-chip {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow: var(--shadow-chip);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+
+.docs-chip:hover:not(.active) {
+  background: #f8fafb;
+}
+
+.docs-chip:active {
+  transform: scale(0.985);
+}
+
+.docs-chip.active {
+  background: var(--tabbar);
+  color: var(--surface);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(28, 28, 30, 0.2);
+}
+
+/* Список документов по датам */
+.docs-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 12px 24px;
+  gap: 14px;
+}
+
+.docs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.docs-date {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+
+/* Карточка документа */
+.docs-card {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: 14px 16px;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.docs-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.docs-card:active {
+  transform: scale(0.985);
+  background: #fafcfd;
+}
+
+.docs-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.docs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.docs-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.docs-status-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docs-star {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.docs-card-amount {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.docs-card-currency {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.docs-card-subtitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.docs-card-counterparty {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* Состояния загрузки, ошибки и пустого списка */
+.docs-state {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.docs-state-error {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 18px 16px;
+  box-shadow: var(--shadow-card);
+  max-width: 320px;
+}
+
+.docs-state-error p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.docs-retry-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 9px 16px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.docs-retry-btn:hover {
+  background: var(--accent-dark);
+}
+
+.docs-retry-btn:active {
+  transform: scale(0.985);
+}
+
+/* Нижняя шторка «Действия» внутри .phone-screen */
+.docs-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 23, 28, 0.48);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  animation: docs-fade-in 180ms ease-out both;
+}
+
+.docs-sheet-panel {
+  background: var(--surface);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 0 18px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sheet);
+  animation: docs-sheet-up 220ms var(--ease-smooth) both;
+}
+
+.docs-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: #d5dade;
+  align-self: center;
+  margin-bottom: 10px;
+}
+
+.docs-sheet-title {
+  margin: 0;
+  padding: 4px 20px 10px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.docs-sheet-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.docs-sheet-item {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #f0f2f4;
+  background: transparent;
+  padding: 13px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.docs-sheet-item:first-child {
+  border-top: 0;
+}
+
+.docs-sheet-item:hover {
+  background: var(--surface-muted);
+}
+
+.docs-sheet-item:active {
+  background: #e9edf0;
+  transform: scale(0.985);
+}
+
+.docs-sheet-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6d7378;
+  flex-shrink: 0;
+}
+
+.docs-sheet-item.danger:hover {
+  color: var(--danger);
+}
+
+.docs-sheet-item.danger:hover .docs-sheet-icon {
+  color: var(--danger);
+}
+
+/* Плавающее уведомление-тост над TabBar внутри .phone-screen */
+.docs-toast {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 72px;
+  z-index: 50;
+  background: var(--tabbar);
+  color: var(--surface);
+  border-radius: 14px;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  animation: docs-toast-in 180ms var(--ease-smooth) both;
+}
+
+@keyframes docs-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes docs-sheet-up {
+  from {
+    transform: translateY(28px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes docs-toast-in {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

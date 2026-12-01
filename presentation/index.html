@@ -1,0 +1,2485 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>СберБизнес · AI-помощник для ИП — Презентация</title>
+  <style>
+    :root {
+      --bg-deep: #0b262d;
+      --bg-teal: #0f3b45;
+      --bg-mid: #1b5f61;
+      --bg-green: #2c7a4e;
+      --accent: #21a19a;
+      --accent-bright: #34c6be;
+      --accent-dark: #107f8c;
+      --surface: #ffffff;
+      --surface-muted: #f2f5f6;
+      --tabbar: #1c1c1e;
+      --text: #162024;
+      --text-muted: #5b6970;
+      --text-on-dark: #ffffff;
+      --text-on-dark-muted: rgba(255, 255, 255, 0.78);
+      --ok: #21a19a;
+      --warn: #f5a623;
+      --danger: #e5484d;
+      --info: #2b7de9;
+      --radius-card: 20px;
+      --slide-w: 1536px;
+      --slide-h: 864px;
+      --scale: 1;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07191e;
+      font-family: var(--font-sans);
+      color: var(--text-on-dark);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Viewport & 16:9 Stage */
+    .viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(60% 60% at 15% 15%, rgba(33, 161, 154, 0.16), transparent 70%),
+        #07191e;
+    }
+
+    .stage {
+      position: relative;
+      width: var(--slide-w);
+      height: var(--slide-h);
+      transform: scale(var(--scale));
+      transform-origin: center center;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.6);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    /* Slide Base */
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: var(--slide-w);
+      height: var(--slide-h);
+      padding: 46px 64px 56px;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(52% 65% at 88% 12%, rgba(52, 198, 190, 0.24) 0%, rgba(52, 198, 190, 0) 68%),
+        radial-gradient(48% 58% at 10% 92%, rgba(47, 125, 79, 0.34) 0%, rgba(47, 125, 79, 0) 70%),
+        linear-gradient(132deg, #0b262e 0%, #0f3b45 38%, #1d6465 74%, #2c7a4e 100%);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(36px);
+      transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.28s;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0);
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    .slide.prev {
+      opacity: 0;
+      transform: translateX(-36px);
+    }
+
+    /* Subtle decorative grid on slide background */
+    .slide::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 35%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .slide > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Slide Header */
+    .slide-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-shrink: 0;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #c8f7f3;
+    }
+
+    .kicker-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-bright);
+      box-shadow: 0 0 12px var(--accent-bright);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid var(--accent-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(33, 161, 154, 0.18);
+    }
+
+    .brand-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    /* Typography */
+    h1.slide-title {
+      margin: 0 0 16px;
+      font-size: 52px;
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+
+    .slide-subtitle {
+      margin: 0 0 30px;
+      font-size: 26px;
+      line-height: 1.35;
+      font-weight: 400;
+      color: var(--text-on-dark-muted);
+      max-width: 1220px;
+    }
+
+    .accent-text {
+      color: #6ef0e6;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      color: var(--text);
+      border-radius: var(--radius-card);
+      box-shadow: 0 18px 42px rgba(6, 26, 32, 0.28);
+    }
+
+    .card-glass {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: var(--radius-card);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+    }
+
+    .body-main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* =========================================================
+       SLIDE 1: Проблема ИП
+       ========================================================= */
+    .s1-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      margin-top: 8px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .s1-card {
+      padding: 34px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .s1-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 7px;
+      background: linear-gradient(90deg, var(--accent), #2f7d4f);
+    }
+
+    .s1-icon {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      background: rgba(33, 161, 154, 0.13);
+      color: var(--accent-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      flex-shrink: 0;
+    }
+
+    .s1-card h2 {
+      margin: 0;
+      font-size: 32px;
+      line-height: 1.18;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .s1-quote {
+      font-size: 24px;
+      line-height: 1.35;
+      font-weight: 600;
+      color: var(--accent-dark);
+      margin: 0;
+    }
+
+    .s1-desc {
+      font-size: 23px;
+      line-height: 1.4;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .s1-risk {
+      margin-top: auto;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(229, 72, 77, 0.1);
+      color: #b42329;
+      font-size: 20px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bottom-banner {
+      margin-top: 26px;
+      padding: 20px 28px;
+      border-radius: 18px;
+      background: rgba(33, 161, 154, 0.22);
+      border: 1.5px solid rgba(110, 240, 230, 0.42);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 25px;
+      font-weight: 600;
+      line-height: 1.32;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+
+    .banner-pill {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================
+       SLIDE 2: Решение (Phone Mockups Home + Chat)
+       ========================================================= */
+    .s2-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 44px;
+      flex: 1;
+      align-items: center;
+      min-height: 0;
+    }
+
+    .s2-points {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .s2-point {
+      padding: 24px 26px;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .s2-point-num {
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 26px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px rgba(33, 161, 154, 0.35);
+    }
+
+    .s2-point h3 {
+      margin: 0 0 6px;
+      font-size: 27px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .s2-point p {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.35;
+      color: var(--text-on-dark-muted);
+    }
+
+    /* Dual Phone Showcase */
+    .phones-wrap {
+      position: relative;
+      height: 590px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .phone {
+      width: 312px;
+      height: 576px;
+      background: #14171a;
+      border-radius: 36px;
+      padding: 9px;
+      box-shadow:
+        0 26px 60px rgba(0, 0, 0, 0.48),
+        0 0 0 2px rgba(74, 214, 206, 0.45);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .phone-left {
+      transform: translateX(-18px) translateY(8px);
+      z-index: 1;
+    }
+
+    .phone-right {
+      transform: translateX(10px) translateY(-10px);
+      z-index: 2;
+      box-shadow:
+        -18px 28px 60px rgba(0, 0, 0, 0.52),
+        0 0 0 2.5px rgba(110, 240, 230, 0.65);
+    }
+
+    .phone-screen {
+      flex: 1;
+      background: #f2f4f5;
+      border-radius: 28px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      color: var(--text);
+      position: relative;
+    }
+
+    .p-status {
+      height: 24px;
+      padding: 0 16px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      color: #1a1a1a;
+      flex-shrink: 0;
+    }
+
+    .p-cam {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #14171a;
+    }
+
+    /* Home mockup inside phone-left */
+    .p-hero {
+      background: linear-gradient(155deg, #646c72 0%, #868e93 48%, #575f65 100%);
+      color: #ffffff;
+      padding: 10px 12px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .p-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .p-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f3b45;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      margin-right: 6px;
+    }
+
+    .p-bal-box {
+      background: rgba(25, 32, 36, 0.32);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .p-bal-cap {
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    .p-bal-val {
+      font-size: 22px;
+      font-weight: 800;
+      margin: 2px 0 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .p-acc-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.9);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .p-home-body {
+      padding: 10px 10px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .p-tiles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .p-tile {
+      background: #ffffff;
+      border-radius: 13px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+
+    .p-tile span {
+      display: block;
+      font-size: 10px;
+      font-weight: 500;
+      color: #8a8f93;
+      margin-top: 2px;
+    }
+
+    .p-ops {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 10px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .p-ops-head {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #1a1a1a;
+    }
+
+    .p-ops-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #f2f4f5;
+      border-radius: 999px;
+      padding: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      text-align: center;
+      color: #6b7278;
+    }
+
+    .p-ops-tabs .on {
+      background: #ffffff;
+      color: #1a1a1a;
+      border-radius: 999px;
+      padding: 3px 0;
+    }
+
+    .p-op-item {
+      border-bottom: 1px solid #eef1f3;
+      padding-bottom: 6px;
+    }
+
+    .p-op-item:last-child {
+      border-bottom: 0;
+    }
+
+    .p-op-sum {
+      font-size: 13px;
+      font-weight: 800;
+      color: #1a1a1a;
+    }
+
+    .p-op-cp {
+      font-size: 11px;
+      font-weight: 600;
+      color: #2f383d;
+    }
+
+    .p-op-sub {
+      font-size: 10px;
+      color: #8a8f93;
+    }
+
+    .p-fab {
+      position: absolute;
+      right: 10px;
+      bottom: 54px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .p-fab-pill {
+      background: #1c1c1e;
+      color: #ffffff;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
+    }
+
+    .p-fab-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      box-shadow: 0 5px 14px rgba(33, 161, 154, 0.45);
+    }
+
+    .p-tabbar {
+      background: #1c1c1e;
+      color: #8a8f93;
+      padding: 6px 4px 8px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      text-align: center;
+      font-size: 8.5px;
+      font-weight: 600;
+      border-radius: 14px 14px 0 0;
+      flex-shrink: 0;
+    }
+
+    .p-tabbar .act {
+      color: #ffffff;
+    }
+
+    /* Chat mockup inside phone-right */
+    .p-chat-head {
+      background: #ffffff;
+      padding: 10px 14px;
+      border-bottom: 1px solid #e6ebee;
+    }
+
+    .p-chat-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #162024;
+    }
+
+    .p-chat-sub {
+      font-size: 10.5px;
+      color: var(--accent-dark);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .p-chat-body {
+      flex: 1;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #f2f4f5;
+    }
+
+    .p-msg-user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 9px 12px;
+      border-radius: 15px 15px 4px 15px;
+      font-size: 12px;
+      font-weight: 600;
+      max-width: 84%;
+      line-height: 1.3;
+    }
+
+    .p-msg-bot {
+      align-self: flex-start;
+      background: #ffffff;
+      color: #162024;
+      padding: 11px 12px;
+      border-radius: 15px 15px 15px 4px;
+      font-size: 11.8px;
+      line-height: 1.38;
+      box-shadow: 0 2px 8px rgba(15, 59, 69, 0.08);
+      width: 94%;
+    }
+
+    .p-msg-bot strong {
+      color: #0f3b45;
+    }
+
+    .p-trace-pill {
+      margin-top: 8px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: #eef6f6;
+      color: var(--accent-dark);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-block;
+    }
+
+    .p-draft-mini {
+      background: #ffffff;
+      border: 1.5px solid var(--accent);
+      border-radius: 14px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(33, 161, 154, 0.14);
+    }
+
+    .p-draft-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-dark);
+    }
+
+    .p-draft-amt {
+      font-size: 16px;
+      font-weight: 800;
+      color: #162024;
+    }
+
+    .p-draft-warn {
+      background: #fff6e5;
+      color: #9c6200;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 7px;
+      border-radius: 7px;
+    }
+
+    .p-draft-btn {
+      background: var(--accent);
+      color: #ffffff;
+      text-align: center;
+      padding: 7px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .p-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .p-chip {
+      background: #ffffff;
+      border: 1px solid #d5e1e4;
+      color: var(--accent-dark);
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .p-input {
+      background: #ffffff;
+      border-top: 1px solid #e6ebee;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .p-input-box {
+      flex: 1;
+      background: #f2f4f5;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #8a8f93;
+    }
+
+    .p-send {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    /* =========================================================
+       SLIDE 3: Архитектура
+       ========================================================= */
+    .arch-flow {
+      display: grid;
+      grid-template-columns: 1fr 78px 1.25fr 78px 1fr;
+      align-items: stretch;
+      margin-top: 10px;
+    }
+
+    .arch-node {
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      border-top: 7px solid var(--accent);
+    }
+
+    .arch-node.core {
+      border-top-color: #34c6be;
+      box-shadow: 0 0 0 3px rgba(110, 240, 230, 0.5), 0 22px 46px rgba(6, 26, 32, 0.36);
+    }
+
+    .arch-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .arch-dir {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--bg-teal);
+    }
+
+    .arch-port {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(33, 161, 154, 0.14);
+      color: var(--accent-dark);
+    }
+
+    .arch-tech {
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .arch-list {
+      margin: 4px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 20px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .arch-list li::before {
+      content: "• ";
+      color: var(--accent);
+      font-weight: 900;
+    }
+
+    .arch-llm-pill {
+      margin-top: auto;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: #0f3b45;
+      color: #6ef0e6;
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .arch-arrow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #8bf5ec;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .arch-bottom-layer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 26px;
+    }
+
+    .arch-subbar {
+      padding: 20px 26px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .arch-subbar-tag {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 800;
+      padding: 8px 16px;
+      border-radius: 12px;
+      background: rgba(110, 240, 230, 0.18);
+      color: #7df6ec;
+      white-space: nowrap;
+    }
+
+    .arch-subbar-text {
+      font-size: 21px;
+      line-height: 1.3;
+      color: #ffffff;
+    }
+
+    .arch-rules {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 24px;
+    }
+
+    .rule-callout {
+      padding: 20px 26px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+    }
+
+    .rule-emoji {
+      font-size: 38px;
+      flex-shrink: 0;
+    }
+
+    .rule-callout strong {
+      display: block;
+      font-size: 25px;
+      font-weight: 800;
+      color: #0f3b45;
+      margin-bottom: 4px;
+    }
+
+    .rule-callout span {
+      font-size: 21px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    /* =========================================================
+       SLIDE 4: Безопасность (12 + 8 баллов)
+       ========================================================= */
+    .s4-layout {
+      display: grid;
+      grid-template-columns: 1.12fr 0.95fr;
+      gap: 38px;
+      flex: 1;
+      align-items: stretch;
+      min-height: 0;
+    }
+
+    .s4-pillars {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      justify-content: space-between;
+    }
+
+    .s4-pillar {
+      padding: 24px 26px;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .s4-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      background: rgba(52, 198, 190, 0.2);
+      border: 1px solid rgba(110, 240, 230, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 30px;
+      flex-shrink: 0;
+    }
+
+    .s4-pillar h3 {
+      margin: 0 0 6px;
+      font-size: 27px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .s4-pillar p {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.36;
+      color: var(--text-on-dark-muted);
+    }
+
+    .s4-pillar code {
+      font-family: var(--font-mono);
+      background: rgba(0, 0, 0, 0.28);
+      color: #8bf5ec;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 19px;
+    }
+
+    .s4-visuals {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      justify-content: space-between;
+    }
+
+    /* DraftSheet Mini Card */
+    .draft-sheet-card {
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ds-handle {
+      width: 48px;
+      height: 5px;
+      border-radius: 999px;
+      background: #d3dbdf;
+      align-self: center;
+      margin-top: -8px;
+    }
+
+    .ds-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 1.5px solid #edf1f3;
+      padding-bottom: 10px;
+    }
+
+    .ds-title {
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .ds-amount {
+      font-size: 32px;
+      font-weight: 900;
+      color: #0f3b45;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ds-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 18px;
+    }
+
+    .ds-field-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .ds-field-val {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .ds-warn {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #fff5e0;
+      border-left: 5px solid var(--warn);
+      color: #8a5300;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .ds-actions {
+      display: grid;
+      grid-template-columns: 1.8fr 1fr;
+      gap: 12px;
+      margin-top: 2px;
+    }
+
+    .ds-btn-ok {
+      background: var(--accent);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 13px 16px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .ds-btn-cancel {
+      background: #eef2f4;
+      color: var(--text);
+      border-radius: 14px;
+      padding: 13px 16px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    /* Audit Log Mini Card */
+    .audit-card {
+      background: #102026;
+      border: 1.5px solid rgba(110, 240, 230, 0.35);
+      border-radius: var(--radius-card);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.32);
+    }
+
+    .audit-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: #8bf5ec;
+    }
+
+    .audit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(33, 161, 154, 0.14);
+      border-left: 4px solid var(--ok);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      color: #e9f9f8;
+    }
+
+    .audit-tag {
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--ok);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 15px;
+    }
+
+    /* =========================================================
+       SLIDE 5: Объяснимость (26 баллов)
+       ========================================================= */
+    .s5-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 34px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s5-demo-card {
+      padding: 28px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .s5-q {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 13px 20px;
+      border-radius: 18px 18px 4px 18px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .s5-ans-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1.5px solid #ebf0f2;
+    }
+
+    .s5-verdict {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--ok);
+    }
+
+    .s5-bal {
+      font-size: 26px;
+      font-weight: 800;
+      color: #0f3b45;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .s5-trace-title {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--accent-dark);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .s5-step {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #f5f8f9;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .s5-step-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .s5-step-name {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .s5-step-meta {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .s5-why-chip {
+      margin-top: auto;
+      align-self: flex-start;
+      padding: 11px 20px;
+      border-radius: 999px;
+      background: #0f3b45;
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* 4 Basis Badges */
+    .basis-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      justify-content: space-between;
+    }
+
+    .basis-card {
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      border-left: 8px solid transparent;
+      flex: 1;
+    }
+
+    .basis-card.b-fact { border-left-color: var(--ok); }
+    .basis-card.b-assump { border-left-color: var(--warn); }
+    .basis-card.b-gap { border-left-color: var(--danger); }
+    .basis-card.b-user { border-left-color: var(--info); }
+
+    .basis-pill {
+      padding: 9px 15px;
+      border-radius: 12px;
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      min-width: 198px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .pill-fact { background: var(--ok); }
+    .pill-assump { background: var(--warn); color: #2b1a00; }
+    .pill-gap { background: var(--danger); }
+    .pill-user { background: var(--info); }
+
+    .basis-pill-sm {
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+
+    .basis-pill-sm.pill-assump { color: #2b1a00; }
+
+    .basis-text {
+      font-size: 22px;
+      line-height: 1.32;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .basis-text small {
+      display: block;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* =========================================================
+       SLIDE 6: Что покажем в живом демо (5 карточек)
+       ========================================================= */
+    .s6-top-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-bottom: 24px;
+      flex: 1;
+    }
+
+    .s6-bot-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      width: 78%;
+      margin: 0 auto;
+      flex: 1;
+    }
+
+    .demo-card {
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .demo-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .demo-id {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 900;
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: #0f3b45;
+      color: #6ef0e6;
+    }
+
+    .demo-tag {
+      font-size: 16px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(33, 161, 154, 0.14);
+      color: var(--accent-dark);
+    }
+
+    .demo-tag.warn {
+      background: rgba(245, 166, 35, 0.2);
+      color: #9c6200;
+    }
+
+    .demo-tag.danger {
+      background: rgba(229, 72, 77, 0.14);
+      color: #b42329;
+    }
+
+    .demo-card h3 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .demo-card p {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.35;
+      color: var(--text-muted);
+    }
+
+    .demo-card .demo-result {
+      margin-top: auto;
+      font-size: 19px;
+      font-weight: 700;
+      color: #0f3b45;
+      padding-top: 8px;
+      border-top: 1px solid #ebeff1;
+    }
+
+    /* =========================================================
+       SLIDE 7: Команда и что дальше
+       ========================================================= */
+    .s7-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s7-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .s7-col-title {
+      font-size: 24px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #8bf5ec;
+      margin: 0 0 2px;
+    }
+
+    .team-card {
+      padding: 22px 26px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .role-badge {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 900;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: #0f3b45;
+      color: #6ef0e6;
+      min-width: 148px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .team-card h3 {
+      margin: 0 0 5px;
+      font-size: 25px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .team-card p {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.32;
+      color: var(--text-muted);
+    }
+
+    .step-card {
+      padding: 22px 26px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .step-num {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #21a19a, #34c6be);
+      color: #09242b;
+      font-size: 26px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-card h3 {
+      margin: 0 0 5px;
+      font-size: 25px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.32;
+      color: var(--text-on-dark-muted);
+    }
+
+    .s7-footer {
+      margin-top: 22px;
+      padding: 18px 28px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f3b45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 25px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .s7-footer span.cta {
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 21px;
+    }
+
+    /* =========================================================
+       Navigation Controls & Progress Bar (Screen only)
+       ========================================================= */
+    .controls {
+      position: fixed;
+      right: 22px;
+      bottom: 18px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(11, 38, 45, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      opacity: 0.48;
+      transition: opacity 0.2s ease;
+    }
+
+    .controls:hover, .controls:focus-within {
+      opacity: 1;
+    }
+
+    .ctrl-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      background: var(--accent);
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .ctrl-counter {
+      min-width: 54px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    .progress-track {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      z-index: 55;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 14.285%;
+      background: linear-gradient(90deg, #21a19a, #6ef0e6);
+      transition: width 0.25s ease;
+    }
+
+    /* =========================================================
+       Print / PDF Export (Ctrl+P -> Save as PDF, 16:9 landscape)
+       ========================================================= */
+    @page {
+      size: 16in 9in;
+      margin: 0;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      html, body {
+        width: 1536px;
+        height: auto;
+        overflow: visible;
+        background: #0f3b45;
+      }
+
+      .viewport {
+        display: block;
+        width: 1536px;
+        height: auto;
+        overflow: visible;
+        background: none;
+      }
+
+      .stage {
+        width: 1536px;
+        height: auto;
+        transform: none !important;
+        box-shadow: none;
+        border-radius: 0;
+        overflow: visible;
+      }
+
+      .slide {
+        position: relative !important;
+        inset: auto !important;
+        width: 1536px !important;
+        height: 864px !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: none !important;
+        pointer-events: auto !important;
+        page-break-after: always;
+        break-after: page;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+
+      .slide:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .controls,
+      .progress-track {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <main class="stage" id="stage" aria-live="polite">
+
+      <!-- =======================================================
+           СЛАЙД 1: ПРОБЛЕМА ИП
+           ======================================================= -->
+      <section class="slide active" data-slide="1">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>01 · Проблема ИП</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Рутина в бизнес-банке <span class="accent-text">съедает время ИП</span></h1>
+        <p class="slide-subtitle">Предприниматель сам себе бухгалтер и финдиректор — каждый день он решает одни и те же задачи вручную.</p>
+
+        <div class="body-main">
+          <div class="s1-grid">
+            <article class="card s1-card">
+              <div class="s1-icon" aria-hidden="true">🔎</div>
+              <h2>Поиск прошлых платежей</h2>
+              <p class="s1-quote">«Сколько и когда я платил поставщику?»</p>
+              <p class="s1-desc">Приходится листать выписки, фильтровать периоды и сверять контрагентов вручную.</p>
+              <div class="s1-risk">⏱ Теряется 10–15 минут на простой вопрос</div>
+            </article>
+
+            <article class="card s1-card">
+              <div class="s1-icon" aria-hidden="true">⌨️</div>
+              <h2>Ручной ввод реквизитов</h2>
+              <p class="s1-quote">«Нужно срочно повторить оплату»</p>
+              <p class="s1-desc">Копирование УНП, IBAN-счёта и назначения платежа с экрана телефона.</p>
+              <div class="s1-risk">⚠️ Одна опечатка — платёж ушёл не туда</div>
+            </article>
+
+            <article class="card s1-card">
+              <div class="s1-icon" aria-hidden="true">📉</div>
+              <h2>Риск кассового разрыва</h2>
+              <p class="s1-quote">«Хватит ли денег до конца месяца?»</p>
+              <p class="s1-desc">Остатки на разных счетах, а темп списаний приходится прикидывать в голове.</p>
+              <div class="s1-risk">💸 Неожиданная нехватка средств в конце месяца</div>
+            </article>
+          </div>
+
+          <div class="bottom-banner">
+            <span class="banner-pill">Запрос рынка</span>
+            <span>ИП нужен не ещё один раздел меню — а помощник, который за секунды решает рутину и отвечает за каждый шаг.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 2: РЕШЕНИЕ
+           ======================================================= -->
+      <section class="slide" data-slide="2">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>02 · Решение</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">AI-помощник <span class="accent-text">внутри «СберБизнес»</span></h1>
+
+        <div class="body-main">
+          <div class="s2-layout">
+            <div class="s2-points">
+              <div class="card-glass s2-point">
+                <div class="s2-point-num">1</div>
+                <div>
+                  <h3>Привычный интерфейс банка</h3>
+                  <p>Встроен прямо в мобильное приложение «СберБизнес» — доступ в один тап с Главной и «Создать».</p>
+                </div>
+              </div>
+
+              <div class="card-glass s2-point">
+                <div class="s2-point-num">2</div>
+                <div>
+                  <h3>Задачи на обычном русском языке</h3>
+                  <p>Ищет операции, повторяет платежи с проверкой реквизитов и оценивает остаток до конца месяца.</p>
+                </div>
+              </div>
+
+              <div class="card-glass s2-point">
+                <div class="s2-point-num">3</div>
+                <div>
+                  <h3>Полный контроль у клиента</h3>
+                  <p>Готовит черновик, предупреждает о расхождениях и показывает, откуда взята каждая цифра.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Two stylized phones matching our real Home + Chat UI -->
+            <div class="phones-wrap" aria-label="Макет экранов Главная и AI-помощник">
+              <!-- Phone 1: Home -->
+              <div class="phone phone-left">
+                <div class="phone-screen">
+                  <div class="p-status">
+                    <span>18:41</span>
+                    <span class="p-cam"></span>
+                    <span>5G 100%</span>
+                  </div>
+                  <div class="p-hero">
+                    <div class="p-hero-top">
+                      <span style="display:inline-flex;align-items:center;">
+                        <span class="p-avatar">В</span>ИП Васин… ▾
+                      </span>
+                      <span>⚙ 🔔</span>
+                    </div>
+                    <div class="p-bal-box">
+                      <div class="p-bal-cap">Всего доступно на счетах</div>
+                      <div class="p-bal-val">44 780,00 <span style="font-size:13px;font-weight:600;">BYN</span></div>
+                      <div class="p-acc-row">
+                        <span>•• 4812</span><span>24 950,00 BYN</span>
+                      </div>
+                      <div class="p-acc-row">
+                        <span>•• 9031</span><span>19 830,00 BYN</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="p-home-body">
+                    <div class="p-tiles">
+                      <div class="p-tile">📝 На подпись<span>Новых: 2</span></div>
+                      <div class="p-tile">✉ Переписка<span>Новых: 1</span></div>
+                    </div>
+                    <div class="p-ops">
+                      <div class="p-ops-head">ОПЕРАЦИИ ПО СЧЕТАМ</div>
+                      <div class="p-ops-tabs">
+                        <span class="on">Все</span><span>Поступления</span><span>Списания</span>
+                      </div>
+                      <div class="p-op-item">
+                        <div class="p-op-sum">− 6 750,80 BYN</div>
+                        <div class="p-op-cp">ООО «Гамма»</div>
+                        <div class="p-op-sub">18.11.2026 · Оплата по дог. №14</div>
+                      </div>
+                      <div class="p-op-item">
+                        <div class="p-op-sum">− 3 420,00 BYN</div>
+                        <div class="p-op-cp">ООО «Бета»</div>
+                        <div class="p-op-sub">12.11.2026 · Поставка материалов</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="p-fab">
+                    <span class="p-fab-pill">AI-помощник</span>
+                    <span class="p-fab-btn">💬</span>
+                  </div>
+                  <div class="p-tabbar">
+                    <span class="act">Главная</span><span>Документы</span><span>Создать</span><span>Продукты</span><span>Инфо</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Phone 2: Assistant Chat -->
+              <div class="phone phone-right">
+                <div class="phone-screen">
+                  <div class="p-status">
+                    <span>18:42</span>
+                    <span class="p-cam"></span>
+                    <span>5G 100%</span>
+                  </div>
+                  <div class="p-chat-head">
+                    <div class="p-chat-title">← AI-помощник</div>
+                    <div class="p-chat-sub">🔒 Работает в защищённом контуре банка</div>
+                  </div>
+                  <div class="p-chat-body">
+                    <div class="p-msg-user">Повтори последний платёж Гамме</div>
+                    <div class="p-msg-bot">
+                      Нашёл платёж от <strong>18.11.2026</strong> на <strong>6 750,80 BYN</strong> (документ №1042). Черновик подготовлен — проверьте реквизиты.
+                      <div class="p-trace-pill">🔍 Как я это сделал · 4 шага ▾</div>
+                    </div>
+                    <div class="p-draft-mini">
+                      <div class="p-draft-top">
+                        <span>Проверьте платёж</span>
+                        <span class="p-draft-amt">6 750,80 BYN</span>
+                      </div>
+                      <div style="font-size:11px;color:#5b6970;">ООО «Гамма» · УНП 192345678</div>
+                      <div class="p-draft-warn">⚠️ Счёт отличается от справочника</div>
+                      <div class="p-draft-btn">Подписать и отправить</div>
+                    </div>
+                    <div class="p-chips">
+                      <span class="p-chip">Почему ты так решил?</span>
+                      <span class="p-chip">Хватит ли денег?</span>
+                    </div>
+                  </div>
+                  <div class="p-input">
+                    <div class="p-input-box">Напишите помощнику…</div>
+                    <span class="p-send">↑</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 3: КАК РАБОТАЕТ (АРХИТЕКТУРА)
+           ======================================================= -->
+      <section class="slide" data-slide="3">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>03 · Архитектура</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Как работает: <span class="accent-text">LLM понимает, код считает</span></h1>
+
+        <div class="body-main">
+          <div class="arch-flow">
+            <article class="card arch-node">
+              <div class="arch-badge">
+                <span class="arch-dir">web/</span>
+                <span class="arch-port">:5173</span>
+              </div>
+              <div class="arch-tech">React + TypeScript (Vite)</div>
+              <ul class="arch-list">
+                <li>Экран «СберБизнес» и чат</li>
+                <li>Шторка подписи DraftSheet</li>
+                <li>Трасса шагов и журнал аудита</li>
+              </ul>
+            </article>
+
+            <div class="arch-arrow" aria-hidden="true">
+              <span>HTTP<br>/api</span>
+              <svg width="58" height="24" viewBox="0 0 58 24" fill="none">
+                <line x1="2" y1="12" x2="48" y2="12" stroke="#6ef0e6" stroke-width="4" stroke-linecap="round"/>
+                <polyline points="40 4 52 12 40 20" stroke="#6ef0e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+
+            <article class="card arch-node core">
+              <div class="arch-badge">
+                <span class="arch-dir">agent/</span>
+                <span class="arch-port">:8001</span>
+              </div>
+              <div class="arch-tech">FastAPI · Оркестратор агента</div>
+              <ul class="arch-list">
+                <li>Понимание намерения и объяснения</li>
+                <li>Расчёт прогноза на <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">Decimal</code></li>
+                <li>Контроль подтверждения <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">confirm()</code></li>
+              </ul>
+              <div class="arch-llm-pill">Ollama · qwen2.5:7b-instruct (локально)</div>
+            </article>
+
+            <div class="arch-arrow" aria-hidden="true">
+              <span>HTTP<br>API</span>
+              <svg width="58" height="24" viewBox="0 0 58 24" fill="none">
+                <line x1="2" y1="12" x2="48" y2="12" stroke="#6ef0e6" stroke-width="4" stroke-linecap="round"/>
+                <polyline points="40 4 52 12 40 20" stroke="#6ef0e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+
+            <article class="card arch-node">
+              <div class="arch-badge">
+                <span class="arch-dir">mock_bank/</span>
+                <span class="arch-port">:8000</span>
+              </div>
+              <div class="arch-tech">FastAPI · Эмулятор ДБО</div>
+              <ul class="arch-list">
+                <li>Счета, выписки, контрагенты</li>
+                <li>Черновики и <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">POST /sign</code></li>
+                <li>Симуляция сбоев для жюри</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="arch-bottom-layer">
+            <div class="card-glass arch-subbar">
+              <span class="arch-subbar-tag">contracts/</span>
+              <div class="arch-subbar-text">Единые <strong>Pydantic v2</strong>-модели — единый источник истины между фронтом, агентом и банком.</div>
+            </div>
+            <div class="card-glass arch-subbar">
+              <span class="arch-subbar-tag">logs/audit.jsonl</span>
+              <div class="arch-subbar-text">Сквозной аудит: агент и банк пишут каждое действие с общим <strong>X-Request-ID</strong>.</div>
+            </div>
+          </div>
+
+          <div class="arch-rules">
+            <div class="rule-callout">
+              <span class="rule-emoji" aria-hidden="true">🧮</span>
+              <div>
+                <strong>LLM не считает деньги</strong>
+                <span>Суммы, остатки и прогноз кассового разрыва считает детерминированный Python на <code style="font-family:var(--font-mono);font-weight:700;">Decimal</code>.</span>
+              </div>
+            </div>
+            <div class="rule-callout">
+              <span class="rule-emoji" aria-hidden="true">🛡️</span>
+              <div>
+                <strong>LLM не выдумывает реквизиты</strong>
+                <span>УНП, счета и назначения берутся только из ответов API — никаких галлюцинаций в платежах.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 4: БЕЗОПАСНОСТЬ (12 + 8 БАЛЛОВ)
+           ======================================================= -->
+      <section class="slide" data-slide="4">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>04 · Безопасность и аудит · 12 + 8 баллов</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Деньги не уйдут <span class="accent-text">без явного «да» клиента</span></h1>
+
+        <div class="body-main">
+          <div class="s4-layout">
+            <div class="s4-pillars">
+              <article class="card-glass s4-pillar">
+                <div class="s4-icon" aria-hidden="true">🔒</div>
+                <div>
+                  <h3>100% локальная LLM</h3>
+                  <p>Модель <code>qwen2.5:7b-instruct</code> в Ollama работает внутри контура. Никаких внешних API — банковские данные не покидают периметр.</p>
+                </div>
+              </article>
+
+              <article class="card-glass s4-pillar">
+                <div class="s4-icon" aria-hidden="true">✋</div>
+                <div>
+                  <h3>Подпись только после шторки</h3>
+                  <p><code>POST /sign</code> вызывается строго из <code>confirm(approved=True)</code>. Защита от двойного клика; отмена или новое сообщение сбрасывают черновик.</p>
+                </div>
+              </article>
+
+              <article class="card-glass s4-pillar">
+                <div class="s4-icon" aria-hidden="true">📜</div>
+                <div>
+                  <h3>Сквозной аудит с X-Request-ID</h3>
+                  <p>Все решения «да/нет» и вызовы API пишутся в <code>logs/audit.jsonl</code> и отображаются в «Журнале действий агента» с цветовой подсветкой.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="s4-visuals">
+              <!-- Mini DraftSheet -->
+              <div class="card draft-sheet-card">
+                <div class="ds-handle"></div>
+                <div class="ds-head">
+                  <span class="ds-title">Проверьте платёж</span>
+                  <span class="ds-amount">6 750,80 BYN</span>
+                </div>
+                <div class="ds-fields">
+                  <div>
+                    <div class="ds-field-label">Получатель</div>
+                    <div class="ds-field-val">ООО «Гамма»</div>
+                  </div>
+                  <div>
+                    <div class="ds-field-label">УНП получателя</div>
+                    <div class="ds-field-val">192345678</div>
+                  </div>
+                  <div>
+                    <div class="ds-field-label">Счёт списания</div>
+                    <div class="ds-field-val">BY20 … 4812</div>
+                  </div>
+                  <div>
+                    <div class="ds-field-label">Основание</div>
+                    <div class="ds-field-val">Платёж №1042</div>
+                  </div>
+                </div>
+                <div class="ds-warn">⚠️ Счёт получателя отличается от справочника — проверьте перед подписью</div>
+                <div class="ds-actions">
+                  <div class="ds-btn-ok">Подписать и отправить</div>
+                  <div class="ds-btn-cancel">Отмена</div>
+                </div>
+              </div>
+
+              <!-- Mini Audit Log -->
+              <div class="audit-card">
+                <div class="audit-head">
+                  <span>logs/audit.jsonl</span>
+                  <span>X-Request-ID: req-9f2a</span>
+                </div>
+                <div class="audit-row">
+                  <span class="audit-tag">confirmation_granted</span>
+                  <span>approved=true · user</span>
+                </div>
+                <div class="audit-row">
+                  <span class="audit-tag">payment_signed</span>
+                  <span>POST /sign · 200 · 6 750,80 BYN</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 5: ОБЪЯСНИМОСТЬ (26 БАЛЛОВ)
+           ======================================================= -->
+      <section class="slide" data-slide="5">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>05 · Объяснимость · 26 баллов</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Факт ≠ допущение: <span class="accent-text">виден каждый шаг агента</span></h1>
+
+        <div class="body-main">
+          <div class="s5-layout">
+            <!-- Left: Live forecast example -->
+            <div class="card s5-demo-card">
+              <div class="s5-q">«Хватит ли мне денег до конца месяца?»</div>
+
+              <div class="s5-ans-head">
+                <span class="s5-verdict">✓ Да, средств хватит</span>
+                <span class="s5-bal">44 780,00 BYN</span>
+              </div>
+
+              <div class="s5-trace-title">🔍 Как я это сделал · 4 шага</div>
+
+              <div class="s5-step">
+                <div class="s5-step-top">
+                  <span class="s5-step-name">🌐 Остатки по 2 счетам: 24 950 + 19 830 BYN</span>
+                  <span class="basis-pill-sm pill-fact">ФАКТ из API</span>
+                </div>
+                <div class="s5-step-meta">GET /clients/2000000020/balance · HTTP 200</div>
+              </div>
+
+              <div class="s5-step">
+                <div class="s5-step-top">
+                  <span class="s5-step-name">🧮 Прогноз списаний по среднему темпу</span>
+                  <span class="basis-pill-sm pill-assump">ДОПУЩЕНИЕ</span>
+                </div>
+                <div class="s5-step-meta">agent/forecast.py · Decimal · темп сохранится</div>
+              </div>
+
+              <div class="s5-step">
+                <div class="s5-step-top">
+                  <span class="s5-step-name">⚠️ Будущие поступления неизвестны</span>
+                  <span class="basis-pill-sm pill-gap">НЕТ ДАННЫХ</span>
+                </div>
+                <div class="s5-step-meta">в API нет графика входящих оплат</div>
+              </div>
+
+              <div class="s5-why-chip">💬 «Почему ты так решил?» → понятное объяснение в чате</div>
+            </div>
+
+            <!-- Right: 4 Color-coded basis badges -->
+            <div class="basis-grid">
+              <article class="card basis-card b-fact">
+                <span class="basis-pill pill-fact">ФАКТ из API</span>
+                <div class="basis-text">
+                  Подтверждено банком
+                  <small>Остаток 44 780,00 BYN, номера документов, УНП и HTTP-статус.</small>
+                </div>
+              </article>
+
+              <article class="card basis-card b-assump">
+                <span class="basis-pill pill-assump">ДОПУЩЕНИЕ</span>
+                <div class="basis-text">
+                  Прогнозная гипотеза
+                  <small>Считаем, что средний темп списаний сохранится до конца месяца.</small>
+                </div>
+              </article>
+
+              <article class="card basis-card b-gap">
+                <span class="basis-pill pill-gap">НЕТ ДАННЫХ</span>
+                <div class="basis-text">
+                  Честный пробел
+                  <small>Агент прямо говорит, чего не видит (будущие поступления, пустая история).</small>
+                </div>
+              </article>
+
+              <article class="card basis-card b-user">
+                <span class="basis-pill pill-user">СО СЛОВ КЛИЕНТА</span>
+                <div class="basis-text">
+                  Ввод пользователя
+                  <small>Выбранный контрагент, сумма или период из реплик клиента в диалоге.</small>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 6: ЧТО ПОКАЖЕМ В ЖИВОМ ДЕМО
+           ======================================================= -->
+      <section class="slide" data-slide="6">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>06 · Живое демо · 5 сценариев</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Что покажем <span class="accent-text">в живом демо сейчас</span></h1>
+
+        <div class="body-main">
+          <div class="s6-top-row">
+            <article class="card demo-card">
+              <div class="demo-card-head">
+                <span class="demo-id">S1</span>
+                <span class="demo-tag">Поиск + уточнение</span>
+              </div>
+              <h3>Последний платёж поставщику</h3>
+              <p>У ИП 3 поставщика — агент уточняет «Гамму» и находит платёж.</p>
+              <div class="demo-result">✓ 6 750,80 BYN · ссылка на документ API</div>
+            </article>
+
+            <article class="card demo-card">
+              <div class="demo-card-head">
+                <span class="demo-id">S2 + S3</span>
+                <span class="demo-tag warn">Подпись + аудит</span>
+              </div>
+              <h3>Повтор платежа Гамме</h3>
+              <p>Черновик + жёлтое предупреждение «счёт ≠ справочник» → шторка подписи.</p>
+              <div class="demo-result">✓ «Принят банком» + запись в audit.jsonl</div>
+            </article>
+
+            <article class="card demo-card">
+              <div class="demo-card-head">
+                <span class="demo-id">S5</span>
+                <span class="demo-tag">Прогноз на Decimal</span>
+              </div>
+              <h3>«Хватит ли денег до конца месяца?»</h3>
+              <p>Считает по 2 счетам (44 780,00 BYN) и истории расходов.</p>
+              <div class="demo-result">✓ Бейджи: ФАКТ, ДОПУЩЕНИЕ, НЕТ ДАННЫХ</div>
+            </article>
+          </div>
+
+          <div class="s6-bot-row">
+            <article class="card demo-card">
+              <div class="demo-card-head">
+                <span class="demo-id">S8</span>
+                <span class="demo-tag">Неполный запрос</span>
+              </div>
+              <h3>«Переведи денег» — умное уточнение</h3>
+              <p>Не гадает — спрашивает сумму и получателя. На «почему?» объясняет, зачем уточнил.</p>
+              <div class="demo-result">✓ Подсказки-чипсы + защита от ошибок ввода</div>
+            </article>
+
+            <article class="card demo-card">
+              <div class="demo-card-head">
+                <span class="demo-id">S10</span>
+                <span class="demo-tag danger">Сбой HTTP 500</span>
+              </div>
+              <h3>Устойчивость к отказу банка</h3>
+              <p>В «Режиме жюри» ломаем <code style="font-family:var(--font-mono);font-weight:700;">/documents</code> (500) → понятный ответ без стектрейса.</p>
+              <div class="demo-result">✓ Кнопка «Повторить» → платёж успешно найден</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           СЛАЙД 7: КОМАНДА И ЧТО ДАЛЬШЕ
+           ======================================================= -->
+      <section class="slide" data-slide="7">
+        <header class="slide-top">
+          <div class="kicker"><span class="kicker-dot"></span>07 · Команда и развитие</div>
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#6ef0e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            СБЕРБИЗНЕС · AI
+          </div>
+        </header>
+
+        <h1 class="slide-title">Команда и <span class="accent-text">3 шага к продакшену</span></h1>
+
+        <div class="body-main">
+          <div class="s7-layout">
+            <div class="s7-col">
+              <h2 class="s7-col-title">Команда (3 роли)</h2>
+
+              <article class="card team-card">
+                <span class="role-badge">lead</span>
+                <div>
+                  <h3>Ядро агента и контракты</h3>
+                  <p>Архитектура, <code style="font-family:var(--font-mono);font-weight:700;">contracts/</code>, оркестратор, локальная LLM и сценарии.</p>
+                </div>
+              </article>
+
+              <article class="card team-card">
+                <span class="role-badge">backend</span>
+                <div>
+                  <h3>Mock-банк, сбои и прогноз</h3>
+                  <p>API банка, симуляция отказов для жюри, математика остатков на <code style="font-family:var(--font-mono);font-weight:700;">Decimal</code>.</p>
+                </div>
+              </article>
+
+              <article class="card team-card">
+                <span class="role-badge">frontend</span>
+                <div>
+                  <h3>Интерфейс, аудит и демо</h3>
+                  <p>Макет «СберБизнес», чат, шторка подписи, трасса шагов и журнал аудита.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="s7-col">
+              <h2 class="s7-col-title">Что дальше (прод-план)</h2>
+
+              <article class="card-glass step-card">
+                <span class="step-num">01</span>
+                <div>
+                  <h3>Интеграция с реальным ДБО</h3>
+                  <p>Замена <code style="font-family:var(--font-mono);color:#8bf5ec;">mock_bank/</code> на боевые API банка за единым слоем контрактов.</p>
+                </div>
+              </article>
+
+              <article class="card-glass step-card">
+                <span class="step-num">02</span>
+                <div>
+                  <h3>OAuth2, роли и подпись ЭЦП</h3>
+                  <p>Подключение боевой авторизации, лимитов доступа и криптоподписи (SMS / ЭЦП).</p>
+                </div>
+              </article>
+
+              <article class="card-glass step-card">
+                <span class="step-num">03</span>
+                <div>
+                  <h3>Расширение сценариев для ИП</h3>
+                  <p>Налоги и ФСЗН, выставление счетов, проверка контрагентов и алерты о разрывах.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="s7-footer">
+            <span>СберБизнес · AI-помощник для ИП — безопасно, прозрачно, локально</span>
+            <span class="cta">Переходим к живому демо →</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- On-screen subtle navigation controls -->
+  <nav class="controls" aria-label="Навигация по слайдам">
+    <button class="ctrl-btn" id="btnPrev" type="button" title="Предыдущий слайд (←)" aria-label="Предыдущий слайд">←</button>
+    <span class="ctrl-counter" id="counter">1 / 7</span>
+    <button class="ctrl-btn" id="btnNext" type="button" title="Следующий слайд (→)" aria-label="Следующий слайд">→</button>
+    <button class="ctrl-btn" id="btnFs" type="button" title="На весь экран (F)" aria-label="На весь экран">⛶</button>
+  </nav>
+
+  <!-- Subtle bottom progress bar -->
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-fill" id="progress"></div>
+  </div>
+
+  <script>
+    (function () {
+      const SLIDE_W = 1536;
+      const SLIDE_H = 864;
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      const counterEl = document.getElementById('counter');
+      const progressEl = document.getElementById('progress');
+      const btnPrev = document.getElementById('btnPrev');
+      const btnNext = document.getElementById('btnNext');
+      const btnFs = document.getElementById('btnFs');
+
+      let current = 0;
+
+      function updateScale() {
+        const scale = Math.min(window.innerWidth / SLIDE_W, window.innerHeight / SLIDE_H);
+        document.documentElement.style.setProperty('--scale', String(scale));
+      }
+
+      function show(index, pushHash) {
+        const target = Math.max(0, Math.min(total - 1, index));
+        current = target;
+        slides.forEach((el, i) => {
+          el.classList.toggle('active', i === current);
+          el.classList.toggle('prev', i < current);
+        });
+        counterEl.textContent = (current + 1) + ' / ' + total;
+        progressEl.style.width = (((current + 1) / total) * 100) + '%';
+        btnPrev.disabled = current === 0;
+        btnNext.disabled = current === total - 1;
+        if (pushHash) {
+          history.replaceState(null, '', '#' + (current + 1));
+        }
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+      }
+
+      btnPrev.addEventListener('click', () => show(current - 1, true));
+      btnNext.addEventListener('click', () => show(current + 1, true));
+      btnFs.addEventListener('click', toggleFullscreen);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const key = e.key;
+        if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') {
+          e.preventDefault();
+          show(current + 1, true);
+        } else if (key === 'ArrowLeft' || key === 'PageUp') {
+          e.preventDefault();
+          show(current - 1, true);
+        } else if (key === 'Home') {
+          e.preventDefault();
+          show(0, true);
+        } else if (key === 'End') {
+          e.preventDefault();
+          show(total - 1, true);
+        } else if (key === 'f' || key === 'F' || key === 'а' || key === 'А') {
+          e.preventDefault();
+          toggleFullscreen();
+        } else if (key >= '1' && key <= String(total)) {
+          e.preventDefault();
+          show(Number(key) - 1, true);
+        }
+      });
+
+      window.addEventListener('resize', updateScale);
+      window.addEventListener('hashchange', () => {
+        const n = parseInt(location.hash.replace('#', ''), 10);
+        if (!isNaN(n) && n >= 1 && n <= total) show(n - 1, false);
+      });
+
+      updateScale();
+      const initial = parseInt(location.hash.replace('#', ''), 10);
+      show(!isNaN(initial) && initial >= 1 && initial <= total ? initial - 1 : 0, false);
+    })();
+  </script>
+</body>
+</html>

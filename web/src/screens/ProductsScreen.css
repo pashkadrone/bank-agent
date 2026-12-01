@@ -1,0 +1,308 @@
+/* Экран «Продукты и сервисы» (задача F-07, по образцу slide-07.jpg) */
+
+.products-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-muted);
+  min-height: 100%;
+  animation: screen-enter 180ms var(--ease-smooth) both;
+}
+
+.products-header {
+  background: var(--surface);
+  padding: 12px 16px 14px;
+  text-align: center;
+  border-bottom: 1px solid #eceff1;
+  box-shadow: 0 1px 6px rgba(15, 59, 69, 0.04);
+  flex-shrink: 0;
+}
+
+.products-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.products-body {
+  flex: 1;
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Белая карточка секции «ФИНАНСЫ» */
+.products-section-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 16px 14px 14px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.products-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.products-section-heading--loose {
+  padding: 2px 4px 0;
+}
+
+.products-section-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.products-section-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* 2-колоночная сетка плиток «ФИНАНСЫ» */
+.finance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.finance-tile {
+  position: relative;
+  overflow: hidden;
+  min-height: 102px;
+  padding: 12px;
+  border: 1px solid rgba(15, 59, 69, 0.06);
+  border-radius: 16px;
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.finance-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(33, 161, 154, 0.35);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.finance-tile:active {
+  transform: scale(0.985);
+}
+
+.finance-tile--deposits {
+  background:
+    radial-gradient(85% 85% at 92% 95%, rgba(33, 161, 154, 0.28) 0%, rgba(33, 161, 154, 0) 70%),
+    linear-gradient(155deg, #f6f8f9 0%, #eef5f4 100%);
+}
+
+.finance-tile--credits {
+  background:
+    radial-gradient(85% 85% at 92% 95%, rgba(16, 127, 140, 0.24) 0%, rgba(16, 127, 140, 0) 70%),
+    linear-gradient(155deg, #f6f8f9 0%, #edf3f6 100%);
+}
+
+.finance-tile--cards {
+  background:
+    radial-gradient(85% 85% at 92% 95%, rgba(56, 189, 176, 0.3) 0%, rgba(56, 189, 176, 0) 70%),
+    linear-gradient(155deg, #f6f8f9 0%, #eaf6f5 100%);
+}
+
+.finance-tile--application {
+  background:
+    radial-gradient(85% 85% at 92% 95%, rgba(47, 155, 114, 0.26) 0%, rgba(47, 155, 114, 0) 70%),
+    linear-gradient(155deg, #f6f8f9 0%, #edf6f1 100%);
+}
+
+.finance-tile-title {
+  position: relative;
+  z-index: 1;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+  max-width: 100%;
+}
+
+.finance-tile-visual {
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 3px 10px rgba(15, 59, 69, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.finance-tile-emoji {
+  font-size: 25px;
+  line-height: 1;
+}
+
+/* Блок «СЕРВИСЫ ДЛЯ БИЗНЕСА» */
+.products-services-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.services-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.service-card {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.service-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(33, 161, 154, 0.35);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.service-card:active {
+  transform: scale(0.985);
+}
+
+.service-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25px;
+  line-height: 1;
+  flex-shrink: 0;
+  box-shadow:
+    0 4px 12px rgba(15, 59, 69, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.service-icon--counterparty {
+  background: linear-gradient(145deg, #1b9b94 0%, #52cfc6 100%);
+}
+
+.service-icon--payroll {
+  background: linear-gradient(145deg, #2b6f86 0%, #67aebf 100%);
+}
+
+.service-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.service-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.service-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.service-subtitle {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.service-badge {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.service-badge--dark {
+  background: var(--tabbar);
+  color: var(--surface);
+}
+
+.service-badge--light {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+/* Плавающий тост над нижним меню внутри .phone-screen */
+.products-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  z-index: 25;
+  max-width: calc(100% - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--tabbar);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  animation: products-toast-in 180ms var(--ease-smooth) both;
+}
+
+@keyframes products-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}

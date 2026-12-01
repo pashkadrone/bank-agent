@@ -1,0 +1,659 @@
+/* Стили экрана «Инфо», журнала действий агента (F-07) и панели «Режим жюри» (F-08). */
+
+/* =========================================================
+   Меню экрана «Инфо»
+   ========================================================= */
+.info-screen {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: 28px;
+  animation: screen-enter 180ms var(--ease-smooth) both;
+}
+
+.info-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 2px 4px 0;
+}
+
+.info-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.info-menu-card {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.info-menu-card:hover {
+  border-color: rgba(33, 161, 154, 0.45);
+  background: #fbfdfd;
+  box-shadow: var(--shadow-card-hover);
+}
+
+.info-menu-card:active {
+  transform: scale(0.985);
+}
+
+.info-menu-card-featured {
+  border-left: 3px solid var(--accent);
+}
+
+.info-menu-card-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.info-menu-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.info-menu-card-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.info-menu-chevron {
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.info-stub-group {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.info-stub-row {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--surface-muted);
+  padding: 13px 16px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.info-stub-row:last-child {
+  border-bottom: 0;
+}
+
+.info-stub-row:hover {
+  background: #f8fafb;
+}
+
+.info-stub-row:active {
+  background: #eef2f4;
+  transform: scale(0.985);
+}
+
+.info-stub-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.info-toast {
+  position: sticky;
+  bottom: 12px;
+  align-self: center;
+  margin-top: auto;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--tabbar);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  z-index: 15;
+  animation: msg-enter 180ms var(--ease-smooth) both;
+}
+
+/* =========================================================
+   Общий каркас подэкранов (Аудит и Режим жюри)
+   ========================================================= */
+.info-subview {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-muted);
+  animation: screen-enter 180ms var(--ease-smooth) both;
+}
+
+.info-subview-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid #e6eaed;
+  box-shadow: 0 1px 6px rgba(15, 59, 69, 0.04);
+  flex-shrink: 0;
+}
+
+.info-subview-header-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.info-subview-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.info-subview-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.info-subview-body {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.info-banner {
+  border-radius: 14px;
+  padding: 11px 13px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.info-banner-danger {
+  background: rgba(229, 72, 77, 0.1);
+  border: 1px solid rgba(229, 72, 77, 0.35);
+  color: #9f2328;
+}
+
+.info-banner-warn {
+  background: rgba(245, 166, 35, 0.14);
+  border: 1px solid rgba(245, 166, 35, 0.45);
+  color: #7c4d07;
+}
+
+.info-banner-ok {
+  background: rgba(33, 161, 154, 0.12);
+  border: 1px solid rgba(33, 161, 154, 0.35);
+  color: var(--accent-dark);
+}
+
+.info-empty-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 26px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  box-shadow: var(--shadow-card);
+}
+
+/* =========================================================
+   Журнал действий агента (AuditLogView)
+   ========================================================= */
+.audit-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-dark);
+}
+
+.audit-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(33, 161, 154, 0.18);
+  animation: pulse-soft 2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.audit-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.audit-filter-select {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid #d5dade;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.audit-filter-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(33, 161, 154, 0.14);
+}
+
+.audit-count-pill {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid #e2e6ea;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.audit-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  border: 1px solid #e7ebee;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 59, 69, 0.18) transparent;
+}
+
+.audit-table-wrap::-webkit-scrollbar {
+  height: 5px;
+}
+
+.audit-table-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.audit-table-wrap::-webkit-scrollbar-thumb {
+  background: rgba(15, 59, 69, 0.18);
+  border-radius: 999px;
+}
+
+.audit-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.audit-table thead th {
+  position: sticky;
+  top: 0;
+  background: #f7f9fa;
+  color: var(--text-muted);
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 8px;
+  border-bottom: 1px solid #e3e8ec;
+  white-space: nowrap;
+}
+
+.audit-table tbody td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #eef1f3;
+  color: var(--text);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.audit-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.audit-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-event-tag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 59, 69, 0.06);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Подсветка строк по спецификации F-07 */
+.audit-table tbody tr.audit-row-ok {
+  background: rgba(33, 161, 154, 0.14);
+}
+
+.audit-table tbody tr.audit-row-ok .audit-event-tag {
+  background: rgba(33, 161, 154, 0.22);
+  color: var(--accent-dark);
+}
+
+.audit-table tbody tr.audit-row-muted {
+  background: rgba(138, 143, 147, 0.16);
+}
+
+.audit-table tbody tr.audit-row-muted td {
+  color: #5c6166;
+}
+
+.audit-table tbody tr.audit-row-muted .audit-event-tag {
+  background: rgba(138, 143, 147, 0.22);
+  color: #4f5458;
+}
+
+.audit-table tbody tr.audit-row-danger {
+  background: rgba(229, 72, 77, 0.13);
+}
+
+.audit-table tbody tr.audit-row-danger .audit-event-tag {
+  background: rgba(229, 72, 77, 0.2);
+  color: #b42329;
+}
+
+/* =========================================================
+   Панель «Режим жюри» (JuryModeView)
+   ========================================================= */
+.jury-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  padding: 14px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.jury-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jury-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.jury-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jury-action-btn {
+  width: 100%;
+  border: 1px solid #dfe5e8;
+  border-radius: 14px;
+  padding: 11px 13px;
+  background: var(--surface);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    opacity 0.15s ease,
+    transform 0.12s ease;
+}
+
+.jury-action-btn:hover:not(:disabled) {
+  background: #f8fafb;
+}
+
+.jury-action-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.jury-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.jury-action-danger {
+  border-left: 4px solid var(--danger);
+}
+
+.jury-action-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: rgba(229, 72, 77, 0.05);
+}
+
+.jury-action-warn {
+  border-left: 4px solid var(--warn);
+}
+
+.jury-action-warn:hover:not(:disabled) {
+  border-color: var(--warn);
+  background: rgba(245, 166, 35, 0.07);
+}
+
+.jury-action-info {
+  border-left: 4px solid var(--info);
+}
+
+.jury-action-info:hover:not(:disabled) {
+  border-color: var(--info);
+  background: rgba(43, 125, 233, 0.06);
+}
+
+.jury-action-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.jury-action-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.jury-reset-btn {
+  width: 100%;
+  margin-top: 2px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  padding: 11px 14px;
+  background: rgba(33, 161, 154, 0.09);
+  color: var(--accent-dark);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    transform 0.12s ease;
+}
+
+.jury-reset-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.jury-reset-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.jury-reset-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.jury-refresh-btn {
+  border: 1px solid #d5dade;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.jury-refresh-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.jury-refresh-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.jury-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.jury-faults-empty {
+  padding: 10px 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.jury-faults-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jury-fault-item {
+  border: 1px solid #e6eaed;
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jury-fault-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.jury-fault-route {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jury-fault-mode {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(229, 72, 77, 0.14);
+  color: #b42329;
+  flex-shrink: 0;
+}
+
+.jury-fault-mode-empty {
+  background: rgba(245, 166, 35, 0.18);
+  color: #8a5607;
+}
+
+.jury-fault-mode-timeout {
+  background: rgba(43, 125, 233, 0.15);
+  color: #1c5db5;
+}
+
+.jury-fault-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

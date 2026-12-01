@@ -1,79 +1,91 @@
-// Чат с агентом. КАРКАС — развитие по задачам F-xx в docs/tasks/frontend.md.
-import { useState } from 'react'
+// Каркас мобильного приложения «СберБизнес» с AI-помощником (F-01, F-02, F-03).
+import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
-import { DraftCard } from './components/DraftCard'
-import type { AgentResponse } from './types'
+import { PhoneFrame } from './components/PhoneFrame'
+import { TabBar, type TabId } from './components/TabBar'
+import { useAssistantChat } from './hooks/useAssistantChat'
+import { AssistantScreen } from './screens/AssistantScreen'
+import { DocumentsScreen } from './screens/DocumentsScreen'
+import { HomeScreen } from './screens/HomeScreen'
+import { InfoScreen } from './screens/InfoScreen'
+import { ProductsScreen } from './screens/ProductsScreen'
+import type { ClientInfo } from './types'
 
-interface Message {
-  role: 'user' | 'assistant'
-  text: string
-  response?: AgentResponse
-}
+type ScreenId = TabId | 'assistant'
 
-const CLIENT_ID = 2000000020 // TODO F-05: выбор клиента в боковой панели
+const DEFAULT_CLIENT_ID = 2000000020
 
 export default function App() {
-  const [sessionId] = useState(() => crypto.randomUUID())
-  const [messages, setMessages] = useState<Message[]>([])
-  const [input, setInput] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [decided, setDecided] = useState<Set<string>>(new Set())
+  const [screen, setScreen] = useState<ScreenId>('home')
+  const [clients, setClients] = useState<ClientInfo[]>([])
+  const [clientId, setClientId] = useState<number>(DEFAULT_CLIENT_ID)
+  const chat = useAssistantChat(clientId)
 
-  async function run(userText: string | null, call: () => Promise<AgentResponse>) {
-    setBusy(true)
-    if (userText) setMessages((m) => [...m, { role: 'user', text: userText }])
-    try {
-      const resp = await call()
-      setMessages((m) => [...m, { role: 'assistant', text: resp.text, response: resp }])
-    } catch (e) {
-      setMessages((m) => [...m, { role: 'assistant', text: String(e) }])
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    let cancelled = false
+    api
+      .clients()
+      .then((list) => {
+        if (cancelled) return
+        setClients(list)
+        if (list.length > 0 && !list.some((c) => c.id === DEFAULT_CLIENT_ID)) {
+          setClientId(list[0].id)
+        }
+      })
+      .catch(() => {
+        // Если агент временно недоступен — не падаем, оставляем пустой список
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const currentClient = useMemo(
+    () => clients.find((c) => c.id === clientId) ?? clients[0] ?? null,
+    [clients, clientId],
+  )
+
+  function openAssistant() {
+    setScreen('assistant')
+  }
+
+  function handleSelectTab(tab: TabId) {
+    if (tab === 'create') {
+      setScreen('assistant')
+      chat.send('Хочу создать платёж')
+      return
+    }
+    setScreen(tab)
+  }
+
+  function renderScreen() {
+    switch (screen) {
+      case 'home':
+        return (
+          <HomeScreen
+            client={currentClient}
+            clients={clients}
+            clientId={clientId}
+            onSelectClient={setClientId}
+            onOpenAssistant={openAssistant}
+          />
+        )
+      case 'documents':
+        return <DocumentsScreen clientId={clientId} />
+      case 'products':
+        return <ProductsScreen />
+      case 'info':
+        return <InfoScreen />
+      case 'create':
+      case 'assistant':
+        return <AssistantScreen chat={chat} onBack={() => setScreen('home')} />
     }
   }
 
-  function send() {
-    const text = input.trim()
-    if (!text || busy) return
-    setInput('')
-    run(text, () => api.chat(sessionId, CLIENT_ID, text))
-  }
-
-  function decide(draftId: string, approved: boolean) {
-    if (decided.has(draftId)) return // защита от двойного нажатия
-    setDecided(new Set(decided).add(draftId))
-    run(null, () => api.confirm(sessionId, draftId, approved))
-  }
-
   return (
-    <main className="app">
-      <h1>AI-агент бизнес-банка</h1>
-      <div className="chat">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role}`}>
-            <div className="bubble">{m.text}</div>
-            {m.response?.draft && (
-              <DraftCard
-                draft={m.response.draft}
-                disabled={decided.has(m.response.draft.draft_id)}
-                onDecision={(ok) => decide(m.response!.draft!.draft_id, ok)}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="row">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && send()}
-          placeholder="Например: Повтори последний платёж Гамме"
-          disabled={busy}
-        />
-        <button onClick={send} disabled={busy}>
-          Отправить
-        </button>
-      </div>
-    </main>
+    <PhoneFrame>
+      <main className="phone-content">{renderScreen()}</main>
+      <TabBar active={screen === 'assistant' ? null : screen} onSelect={handleSelectTab} />
+    </PhoneFrame>
   )
 }
