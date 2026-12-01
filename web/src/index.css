@@ -113,13 +113,13 @@ body,
   padding: 16px;
 }
 
-/* Рамка телефона 390×844 на компьютере */
+/* Рамка смартфона на компьютере — стройные пропорции телефона (~9:19.5) */
 .phone-frame {
-  width: 390px;
-  height: min(844px, calc(100dvh - 32px));
+  height: min(812px, calc(100dvh - 28px));
+  width: clamp(310px, calc((100dvh - 28px) * 0.455), 356px);
   background: #141618;
-  border-radius: var(--radius-phone);
-  padding: 10px;
+  border-radius: 38px;
+  padding: 9px;
   box-shadow:
     0 28px 70px rgba(0, 0, 0, 0.45),
     0 8px 24px rgba(0, 0, 0, 0.24),

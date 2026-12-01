@@ -81,9 +81,15 @@ function OtpSheetContent({
     Math.max(0, Math.floor(challenge.expires_in)),
   )
 
+  const digitsRef = useRef<string[]>(emptyDigits())
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
   const submittedKeyRef = useRef<string | null>(null)
   const shouldFocusFirstRef = useRef<boolean>(true)
+
+  function setDigitsSync(next: string[]) {
+    digitsRef.current = next
+    setDigits(next)
+  }
 
   useEffect(() => {
     if (!demoCode) {
@@ -100,7 +106,9 @@ function OtpSheetContent({
   }, [pushSeq, demoCode])
 
   useEffect(() => {
-    setDigits(emptyDigits())
+    const blank = emptyDigits()
+    digitsRef.current = blank
+    setDigits(blank)
     submittedKeyRef.current = null
     shouldFocusFirstRef.current = true
   }, [errorSeq, pushSeq])
@@ -140,14 +148,20 @@ function OtpSheetContent({
     onSubmitCode(code)
   }
 
-  function applySingleDigit(index: number, digit: string) {
-    const next = [...digits]
-    next[index] = digit
-    setDigits(next)
+  function spreadDigits(startIndex: number, rawDigits: string) {
+    if (!rawDigits) return
 
-    if (index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus()
+    const next = [...digitsRef.current]
+    const targetStart = rawDigits.length >= OTP_LENGTH ? 0 : startIndex
+    const slice = rawDigits.slice(0, OTP_LENGTH - targetStart)
+
+    for (let i = 0; i < slice.length; i += 1) {
+      next[targetStart + i] = slice[i]
     }
+    setDigitsSync(next)
+
+    const nextFocus = Math.min(targetStart + slice.length, OTP_LENGTH - 1)
+    inputRefs.current[nextFocus]?.focus()
 
     if (next.every((cell) => cell.length === 1)) {
       submitCode(next.join(''))
@@ -161,36 +175,16 @@ function OtpSheetContent({
     const raw = event.target.value.replace(/\D/g, '')
 
     if (raw.length === 0) {
-      if (digits[index] !== '') {
-        const next = [...digits]
+      if (digitsRef.current[index] !== '') {
+        const next = [...digitsRef.current]
         next[index] = ''
-        setDigits(next)
+        setDigitsSync(next)
         submittedKeyRef.current = null
       }
       return
     }
 
-    if (raw.length === 1) {
-      applySingleDigit(index, raw)
-      return
-    }
-
-    const next = [...digits]
-    const startIndex = raw.length >= OTP_LENGTH ? 0 : index
-    const slice = raw.slice(0, OTP_LENGTH - startIndex)
-    for (let i = 0; i < slice.length; i += 1) {
-      next[startIndex + i] = slice[i]
-    }
-    setDigits(next)
-
-    const nextFocus = Math.min(startIndex + slice.length, OTP_LENGTH - 1)
-    inputRefs.current[nextFocus]?.focus()
-
-    if (next.every((cell) => cell.length === 1)) {
-      submitCode(next.join(''))
-    } else {
-      submittedKeyRef.current = null
-    }
+    spreadDigits(index, raw)
   }
 
   function handleKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
@@ -198,15 +192,16 @@ function OtpSheetContent({
 
     if (event.key === 'Backspace') {
       event.preventDefault()
-      if (digits[index] !== '') {
-        const next = [...digits]
+      const current = digitsRef.current
+      if (current[index] !== '') {
+        const next = [...current]
         next[index] = ''
-        setDigits(next)
+        setDigitsSync(next)
         submittedKeyRef.current = null
       } else if (index > 0) {
-        const next = [...digits]
+        const next = [...current]
         next[index - 1] = ''
-        setDigits(next)
+        setDigitsSync(next)
         submittedKeyRef.current = null
         inputRefs.current[index - 1]?.focus()
       }
@@ -229,31 +224,21 @@ function OtpSheetContent({
       /^[0-9]$/.test(event.key) &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.altKey &&
-      digits[index] !== ''
+      !event.altKey
     ) {
       event.preventDefault()
-      applySingleDigit(index, event.key)
+      spreadDigits(index, event.key)
     }
   }
 
-  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+  function handlePaste(index: number, event: ClipboardEvent<HTMLElement>) {
     event.preventDefault()
     if (busy) return
 
-    const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH)
+    const pasted = event.clipboardData.getData('text').replace(/\D/g, '')
     if (!pasted) return
 
-    const next = Array.from({ length: OTP_LENGTH }, (_, i) => pasted[i] ?? '')
-    setDigits(next)
-
-    if (pasted.length === OTP_LENGTH) {
-      inputRefs.current[OTP_LENGTH - 1]?.focus()
-      submitCode(pasted)
-    } else {
-      submittedKeyRef.current = null
-      inputRefs.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus()
-    }
+    spreadDigits(pasted.length >= OTP_LENGTH ? 0 : index, pasted)
   }
 
   const hasError = errorSeq > 0 && Boolean(errorText)
@@ -310,6 +295,7 @@ function OtpSheetContent({
             <div
               key={errorSeq}
               className={`otp-boxes${hasError ? ' otp-boxes--error' : ''}`}
+              onPaste={(event) => handlePaste(0, event)}
             >
               {digits.map((digit, index) => (
                 <input
@@ -320,14 +306,17 @@ function OtpSheetContent({
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={1}
+                  maxLength={OTP_LENGTH}
                   aria-label={`Цифра ${index + 1} из ${OTP_LENGTH}`}
                   className={`otp-box${digit ? ' otp-box--filled' : ''}`}
                   value={digit}
                   disabled={busy}
                   onChange={(event) => handleChange(index, event)}
                   onKeyDown={(event) => handleKeyDown(index, event)}
-                  onPaste={handlePaste}
+                  onPaste={(event) => {
+                    event.stopPropagation()
+                    handlePaste(index, event)
+                  }}
                   onFocus={(event) => event.currentTarget.select()}
                 />
               ))}
