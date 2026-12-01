@@ -50,8 +50,13 @@ def test_audit_written(audit_file):
     with pytest.raises(BankError):
         make_client(1).get_client()
     events = [json.loads(line) for line in audit_file.read_text(encoding="utf-8").splitlines()]
-    assert [e["event"] for e in events] == ["api_call", "api_error"]
-    assert all(e["request_id"] and "duration_ms" in e for e in events)
+    agent_events = [e for e in events if e["actor"] == "agent"]
+    assert [e["event"] for e in agent_events] == ["api_call", "api_error"]
+    assert all(e["request_id"] and "duration_ms" in e for e in agent_events)
+    # Сквозной аудит: если mock-банк тоже пишет события (B-08), они связаны с агентом одним request_id.
+    bank_events = [e for e in events if e["actor"] == "mock_bank"]
+    if bank_events:
+        assert {e["request_id"] for e in bank_events} == {e["request_id"] for e in agent_events}
 
 
 def test_bank_down_is_503(audit_file):
@@ -62,3 +67,9 @@ def test_bank_down_is_503(audit_file):
     with pytest.raises(BankError) as e:
         bank.get_client()
     assert e.value.status == 503 and e.value.retryable
+
+
+def test_business_reason_is_shown_for_422():
+    err = BankError(422, "Недостаточно средств на счёте BY02: остаток 110.00, сумма 500.00", "/sign", "r")
+    assert "Недостаточно средств" in err.human_message
+    assert "проверьте реквизиты" in BankError(422, "", "/x", "r").human_message

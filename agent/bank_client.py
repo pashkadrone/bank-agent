@@ -75,6 +75,9 @@ class BankError(Exception):
 
     @property
     def human_message(self) -> str:
+        # На 409/422 банк объясняет бизнес-причину по-русски («Недостаточно средств…») — она полезнее общего текста.
+        if self.status in (409, 422) and self.message and self.message != HUMAN_MESSAGES.get(self.status):
+            return f"Банк отклонил операцию: {self.message.rstrip('.')}."
         return HUMAN_MESSAGES.get(self.status, f"Банк вернул ошибку {self.status}.")
 
     @property
