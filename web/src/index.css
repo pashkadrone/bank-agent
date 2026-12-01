@@ -1,19 +1,501 @@
 :root {
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #1a1a1a;
-  background: #f5f6f8;
+  --bg-page: linear-gradient(135deg, #0f3b45 0%, #1f6b6b 55%, #2f7d4f 100%);
+  --accent: #21a19a;
+  --accent-dark: #107f8c;
+  --surface: #ffffff;
+  --surface-muted: #f2f4f5;
+  --tabbar: #1c1c1e;
+  --text: #1a1a1a;
+  --text-muted: #8a8f93;
+  --ok: #21a19a;
+  --warn: #f5a623;
+  --danger: #e5484d;
+  --info: #2b7de9;
+
+  --radius-card: 20px;
+  --radius-phone: 40px;
+
+  font-family: -apple-system, BlinkMacSystemFont, Roboto, 'Segoe UI', sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
 }
-body { margin: 0; }
-.app { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
-.chat { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-.msg.user { align-self: flex-end; }
-.msg.assistant { align-self: flex-start; max-width: 90%; }
-.bubble { padding: 10px 14px; border-radius: 12px; background: #fff; white-space: pre-wrap; }
-.msg.user .bubble { background: #2b7de9; color: #fff; }
-.draft { margin-top: 8px; padding: 14px; border: 1px solid #2b7de9; border-radius: 12px; background: #fff; }
-.draft-amount { font-size: 24px; font-weight: 700; }
-.muted { color: #666; margin-top: 4px; }
-.row { display: flex; gap: 8px; margin-top: 10px; }
-input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; }
-button { padding: 10px 14px; border-radius: 8px; border: 0; background: #2b7de9; color: #fff; cursor: pointer; }
-button:disabled { opacity: 0.5; cursor: default; }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Фон вокруг телефона на компьютере */
+.page-shell {
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* Рамка телефона 390×844 на компьютере */
+.phone-frame {
+  width: 390px;
+  height: min(844px, calc(100dvh - 32px));
+  background: #141618;
+  border-radius: var(--radius-phone);
+  padding: 10px;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.45),
+    0 0 0 2px rgba(49, 173, 182, 0.45);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.phone-screen {
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-muted);
+  border-radius: calc(var(--radius-phone) - 8px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Строка состояния телефона (видна только на компьютере) */
+.phone-statusbar {
+  height: 28px;
+  padding: 0 20px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  flex-shrink: 0;
+  position: relative;
+  user-select: none;
+}
+
+.phone-camera {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #141618;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.phone-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Область прокручиваемого экрана */
+.phone-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Тёмное нижнее меню (5 пунктов) */
+.tabbar {
+  background: var(--tabbar);
+  border-radius: 20px 20px 0 0;
+  padding: 8px 6px 10px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tabbar-item {
+  background: transparent;
+  border: 0;
+  padding: 6px 2px 4px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+  font-family: inherit;
+}
+
+.tabbar-item:hover {
+  color: #d8dce0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tabbar-item.active {
+  color: var(--surface);
+}
+
+.tabbar-item.active .tabbar-icon {
+  color: var(--accent);
+}
+
+.tabbar-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tabbar-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Общие стили экранов-заглушек */
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 16px 24px;
+  gap: 14px;
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.screen-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.screen-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(33, 161, 154, 0.12);
+  color: var(--accent-dark);
+}
+
+.stub-card {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  box-shadow: 0 2px 10px rgba(15, 59, 69, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stub-card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.stub-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.btn-primary {
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-secondary {
+  border: 1px solid #d5dade;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+/* Плавающая кнопка чата на Главной (как на slide-05) */
+.fab-chat {
+  position: sticky;
+  bottom: 14px;
+  align-self: flex-end;
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  box-shadow: 0 6px 20px rgba(15, 59, 69, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fab-chat:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(15, 59, 69, 0.24);
+}
+
+.fab-chat-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+/* Экран AI-помощника (перенесённый чат из App.tsx) */
+.assistant-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-muted);
+}
+
+.assistant-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid #e6eaed;
+  flex-shrink: 0;
+}
+
+.back-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.back-btn:hover {
+  background: #e4e8eb;
+}
+
+.assistant-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.assistant-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chat {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-empty {
+  margin: auto 0;
+  text-align: center;
+  padding: 20px 12px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.msg.user {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.msg.assistant {
+  align-self: flex-start;
+  max-width: 92%;
+}
+
+.bubble {
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+.msg.user .bubble {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.draft {
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.draft-amount {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-input-bar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-top: 1px solid #e6eaed;
+  flex-shrink: 0;
+}
+
+.chat-input-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d5dade;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+
+.chat-input-bar input:focus {
+  border-color: var(--accent);
+}
+
+.draft .row button {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.draft .row button:last-child {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.draft .row button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* На узком экране (телефон) — во весь экран, без рамки и градиента */
+@media (max-width: 520px) {
+  .page-shell {
+    padding: 0;
+    background: var(--surface-muted);
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  .phone-frame {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    padding: 0;
+    background: var(--surface-muted);
+    box-shadow: none;
+  }
+
+  .phone-screen {
+    border-radius: 0;
+  }
+
+  .phone-statusbar {
+    display: none;
+  }
+}
