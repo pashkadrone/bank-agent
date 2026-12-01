@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -158,6 +158,81 @@ def get_balance(account_number: str, request: Request):
     return find_balance(request, account_number)
 
 
+DOC_DATE_ATTR = "COMMON_COLUMNS_DOC_DATE"
+
+
+def client_documents(client_id: int) -> list[dict]:
+    """Все документы клиента (фикстуры; в B-04 сюда добавляются созданные в памяти)."""
+    return list(DOCUMENTS.get(str(client_id), []))
+
+
+def doc_date(doc: dict) -> date | None:
+    """Дата документа из атрибута COMMON_COLUMNS_DOC_DATE (DD.MM.YYYY) или None."""
+    for attr in doc.get("attributes", []):
+        if attr["enumName"] == DOC_DATE_ATTR and attr.get("value"):
+            try:
+                return datetime.strptime(attr["value"], "%d.%m.%Y").date()
+            except ValueError:
+                return None
+    return None
+
+
+def parse_query_date(value: str | None, name: str) -> date | None:
+    """Дата из query в формате YYYY-MM-DD; неверная → ValueError с русским сообщением."""
+    if value is None:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError(f"Параметр {name} должен быть датой в формате YYYY-MM-DD, получено: {value}") from None
+
+
+def filter_by_period(docs: list[dict], date_from: date | None, date_to: date | None) -> list[dict]:
+    """Оставляет документы с датой в периоде (границы включительно). Без даты — отбрасываются, если период задан."""
+    if date_from is None and date_to is None:
+        return docs
+    result = []
+    for doc in docs:
+        d = doc_date(doc)
+        if d is None or (date_from and d < date_from) or (date_to and d > date_to):
+            continue
+        result.append(doc)
+    return result
+
+
+def sort_newest_first(docs: list[dict]) -> list[dict]:
+    """Новые сначала по дате документа, при равной дате — по id по убыванию; без даты — в конец."""
+    return sorted(docs, key=lambda d: (doc_date(d) or date.min, d["id"]), reverse=True)
+
+
 @app.get("/api/v1/clients/{client_id}/documents")
-def get_documents(client_id: int, request: Request):
-    return check_client_access(request, client_id) or DOCUMENTS.get(str(client_id), [])
+def get_documents(
+    client_id: int,
+    request: Request,
+    docType: str | None = None,
+    statusId: int | None = None,
+    dateFrom: str | None = None,
+    dateTo: str | None = None,
+    isFavorite: bool | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    denied = check_client_access(request, client_id)
+    if denied:
+        return denied
+    try:
+        date_from = parse_query_date(dateFrom, "dateFrom")
+        date_to = parse_query_date(dateTo, "dateTo")
+    except ValueError as e:
+        return api_error(request, 400, "Bad Request", str(e))
+    if date_from and date_to and date_from > date_to:
+        return api_error(request, 400, "Bad Request", "Дата dateFrom не может быть позже dateTo")
+    docs = client_documents(client_id)
+    if docType is not None:
+        docs = [d for d in docs if d.get("docType") == docType]
+    if statusId is not None:
+        docs = [d for d in docs if d["status"]["id"] == statusId]
+    if isFavorite is not None:
+        docs = [d for d in docs if d.get("isFavorite", False) == isFavorite]
+    docs = sort_newest_first(filter_by_period(docs, date_from, date_to))
+    return docs[offset : offset + limit]

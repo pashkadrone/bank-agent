@@ -29,7 +29,7 @@ Mock-банк хранит созданные документы **в памят
 `…330011` с `X-Client-Id: 2000000022` → 18.00, с `X-Client-Id: 2000000021` → 36750.00; клиент 20 запрашивает счёт клиента 31 → 403;
 `/clients/abc` → 400 в формате ApiError.
 
-### [ ] B-02. Фильтры документов (Ч3–Ч5) — spec: `api-documents.md`
+### [x] B-02. Фильтры документов (Ч3–Ч5) — spec: `api-documents.md`
 **Сделать:** `docType`, `statusId`, `dateFrom`, `dateTo` (запрос в `YYYY-MM-DD`, в документах дата `DD.MM.YYYY` в `COMMON_COLUMNS_DOC_DATE`),
 `isFavorite`, `limit` (по умолчанию 20, максимум 100), `offset`. Сортировка: новые сначала. Неверная дата или `dateFrom > dateTo` → 400. Нет документов → `[]` и 200.
 
