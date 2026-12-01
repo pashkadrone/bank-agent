@@ -5,23 +5,21 @@
 
 ## Сейчас
 - **Ветка:** `backend`
-- **Последняя завершённая задача:** B-08
+- **Последняя завершённая задача:** B-09
 - **В работе:** —
 - **Следующая задача:** см. docs/tasks/backend.md (первая без [x])
-- **`uv run tasks.py check`:** зелёный (95 passed)
+- **`uv run tasks.py check`:** зелёный (104 passed)
 
 ## Что сделано в последней сессии
-- B-08: аудит на стороне mock-банка. Middleware на каждый запрос к `/api/v1/*` и `/_admin/*` пишет `AuditEvent(actor="mock_bank")`:
-  `API_CALL` при статусе < 400, иначе `API_ERROR`; поля `request_id`, `client_id`, `http_method`, `path`, `http_status`,
-  `duration_ms` (perf_counter). Для sign — `document_id` и `amount` из `request.state.audit` (B-06). Пишутся и ответы 400/401 из проверки
-  заголовков, и сработавшие сбои (`FAULT_INJECTED` остаётся отдельным событием перед `API_ERROR`).
-- `client_id`: сначала `X-Client-Id` (кто вызывает, D-003), если нет/нечисловой — id из пути `/clients/{id}`; для `/_admin` и прочего — нет.
-- `/_admin/*` логируем как `API_CALL` (видно в демо, когда включали сбой и делали reset); `/health`, `/docs`, `/openapi.json` — не логируем.
-- Ошибка записи (`OSError`) не роняет запрос: пишется в `logging` (`mock_bank`), запрос обрабатывается дальше.
-- Тесты `tests/test_mock_bank_audit.py` (AUDIT_LOG во временный файл); тест фиксации B-07 поправлен: ищет событие `fault_injected`, а не последнюю строку.
-- `logs/*.jsonl` в `.gitignore` есть. Тесты, не знающие про `AUDIT_LOG` (например, test_skeleton), теперь пишут строки банка в реальный
-  `logs/audit.jsonl` (файл игнорируется git, можно удалять).
-- Ранее: B-01..B-07 (см. «История»).
+- B-09: `agent/forecast.py` — `forecast(balances, documents, today) -> ForecastResult` (D-008). Чистая функция, только Decimal,
+  без HTTP/LLM/окружения. Правила — в docstring модуля и в `assumptions` (с цифрами).
+  Остаток = сумма BYN-счетов; платежи 17020/17041 в BYN с датой <= today; среднее в день = сумма / дней от первого платежа до today
+  включительно; ожидаемые списания = среднее × дней до конца месяца; округление до 0.01 (ROUND_HALF_UP) только на выходе.
+  Нет платежей или нет BYN-счетов → `unknown`. Во всех ответах gap «нет данных о поступлениях».
+- Цифры: клиент 20 → enough (остаток 44780.00, платежи 18391.30 за 14 дн., среднее 1313.66, ×6 = 7881.99, итог 36898.01);
+  клиент 32 → not_enough (остаток 205.00, платежи 63471.25 за 9 дн., среднее 7052.36, ×6 = 42314.17, итог −42109.17).
+- Тесты `tests/test_forecast.py` на реальных фикстурах (клиенты 20, 32, 33, 24, дата после today, не-BYN счёт и платёж).
+- Ранее: B-01..B-08 (см. «История»).
 
 ## Проблемы и ограничения (что работает не так, как задумано)
 - `tests/test_skeleton.py`: `TestClient` создаётся с заголовками по умолчанию (`Authorization`, `X-Request-ID`) из-за middleware B-01.
@@ -44,6 +42,8 @@
 
 - lead → агент должен писать свой `API_CALL` с тем же `X-Request-ID`, что шлёт в банк: тогда строки агента и банка сшиваются по `request_id`
   (проверено только вручную записанным событием агента, реальную интеграцию проверяет lead).
+- lead → `agent/core` может импортировать `from agent.forecast import forecast` (в `agent/` мы добавили только этот файл);
+  `today` передавать параметром (DEMO_TODAY читать на стороне агента).
 
 ## Найденные баги (для frontend: фраза, клиент, что ожидал, что увидел)
 -
@@ -60,3 +60,4 @@
 | — | B-06 | Подпись: проверки 409/422, статус 17020, DATE_RECEIVED/DOC_REFERENCE, списание, идемпотентность, хук audit; тесты test_mock_bank_sign.py; 77 passed |
 | — | B-07 | Внедрение сбоев /_admin/faults, /_admin/reset, FAULT_INJECTED в аудит; тесты test_mock_bank_faults.py; 87 passed |
 | — | B-08 | Аудит банка: API_CALL/API_ERROR на /api/v1 и /_admin, document_id/amount для sign, устойчивость к OSError; тесты test_mock_bank_audit.py; 95 passed |
+| — | B-09 | agent/forecast.py: прогноз на конец месяца; клиент 20 enough, 32 not_enough, 33/24 unknown; тесты test_forecast.py; 104 passed |

@@ -79,7 +79,7 @@ http_method, path, http_status, duration_ms)` через `contracts.audit.write_
 
 **Проверка:** после B-06-теста в `logs/audit.jsonl` по одному `request_id` видны строки и агента, и банка; каждая строка — валидный JSON.
 
-### [ ] B-09. Расчёт прогноза `agent/forecast.py` (Ч24–Ч28) — D-008
+### [x] B-09. Расчёт прогноза `agent/forecast.py` (Ч24–Ч28) — D-008
 **Сделать:** чистая функция без HTTP и LLM:
 `forecast(balances: list[Balance], documents: list[Document], today: date) -> ForecastResult` (pydantic-модель в том же файле):
 `verdict` (`enough` / `not_enough` / `unknown`), `total_balance`, `expected_outflow`, `projected_end_balance`, `days_left`,
