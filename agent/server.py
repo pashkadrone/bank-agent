@@ -8,21 +8,87 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
+import threading
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from agent import get_agent, speech
+from agent.bank_client import BankClient, BankError
 from contracts.agent import AgentResponse
 from contracts.audit import AuditEvent, EventType, read_events, write_event
-from contracts.bank import Attr, Document
+from contracts.bank import Attr
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "data" / "fixtures"
 
-app = FastAPI(title="Agent API", version="0.1.0")
+log = logging.getLogger(__name__)
+
+UI_SESSION = "ui"  # session_id для вызовов банка от экранов (не от агента) — по нему журнал можно отфильтровать
+
+
+def _ui_bank(client_id: int) -> BankClient:
+    return BankClient(client_id, session_id=UI_SESSION)
+
+
+# Фабрика клиента банка: тесты подменяют её на BankClient(..., http=TestClient(mock_bank.app.app)).
+bank_factory: Callable[[int], BankClient] = _ui_bank
+
+# Состояние прогрева моделей: off | warming | ready | error. Показывается в /api/health.
+_warmup: dict[str, str] = {"llm": "off", "whisper": "off"}
+
+
+def _warm_llm() -> None:
+    from agent.llm import LLMClient
+
+    _warmup["llm"] = "warming"
+    try:
+        LLMClient().extract("привет", [])
+        _warmup["llm"] = "ready"
+    except Exception:  # noqa: BLE001 — прогрев не должен ронять сервер
+        log.exception("Прогрев LLM не удался")
+        _warmup["llm"] = "error"
+
+
+def _warm_whisper() -> None:
+    _warmup["whisper"] = "warming"
+    try:
+        speech.preload()
+        _warmup["whisper"] = "ready"
+    except Exception:  # noqa: BLE001
+        log.exception("Прогрев Whisper не удался")
+        _warmup["whisper"] = "error"
+
+
+def _warm_up() -> None:
+    if os.environ.get("AGENT", "fake") == "real" and os.environ.get("AGENT_LLM", "") != "off":
+        _warm_llm()
+    if os.environ.get("WHISPER_PRELOAD", "") != "0":
+        _warm_whisper()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Прогрев моделей в фоне: сервер стартует сразу, первое сообщение в демо не ждёт загрузки."""
+    if os.environ.get("AGENT", "fake") == "real" and os.environ.get("AGENT_LLM", "") != "off":
+        _warmup["llm"] = "warming"
+    if os.environ.get("WHISPER_PRELOAD", "") != "0":
+        _warmup["whisper"] = "warming"
+    threading.Thread(target=_warm_up, name="warmup", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Agent API", version="0.1.0", lifespan=lifespan)
 _agent = get_agent()
+
+
+def _bank_unavailable(exc: BankError) -> HTTPException:
+    return HTTPException(status_code=503, detail=f"Банк недоступен: {exc.human_message}")
 
 
 class ChatRequest(BaseModel):
@@ -55,7 +121,7 @@ class ClientInfo(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "agent": type(_agent).__name__}
+    return {"status": "ok", "agent": type(_agent).__name__, "warmup": dict(_warmup)}
 
 
 @app.post("/api/chat")
@@ -75,17 +141,29 @@ def explain(req: ExplainRequest) -> AgentResponse:
 
 @app.get("/api/clients")
 def clients() -> list[ClientInfo]:
-    """Список демо-клиентов со счетами и остатками — для выбора клиента в интерфейсе."""
+    """Список демо-клиентов со счетами и актуальными остатками из mock-банка — для выбора клиента в интерфейсе."""
     raw_clients = json.loads((FIX / "clients.json").read_text(encoding="utf-8"))
-    balances = json.loads((FIX / "balances.json").read_text(encoding="utf-8"))
-    result = []
+    result: list[ClientInfo] = []
+    failed: BankError | None = None
+    ok = 0
     for c in raw_clients:
-        accs = [
-            AccountInfo(accountNumber=b["accountNumber"], balance=b["balance"], currency=b["currency"]["alphaCode"])
-            for b in balances
-            if b["clientId"] == c["id"]
-        ]
-        result.append(ClientInfo(id=c["id"], name=c["name"], accounts=accs))
+        name, accounts = c["name"], []
+        try:
+            bank = bank_factory(c["id"])
+            info = bank.get_client()
+            name = info.name
+            for number in info.accounts:
+                bal = bank.get_balance(number)
+                accounts.append(
+                    AccountInfo(accountNumber=bal.accountNumber, balance=bal.balance, currency=bal.currency.alphaCode)
+                )
+            ok += 1
+        except BankError as exc:
+            failed = exc
+            log.warning("Остатки клиента %s недоступны: %s", c["id"], exc)
+        result.append(ClientInfo(id=c["id"], name=name, accounts=accounts))
+    if ok == 0 and failed is not None:  # банк недоступен целиком — показываем понятную ошибку, а не пустые счета
+        raise _bank_unavailable(failed)
     return result
 
 
@@ -106,26 +184,27 @@ class DocumentSummary(BaseModel):
 
 @app.get("/api/documents")
 def documents(client_id: int) -> list[DocumentSummary]:
-    """История платежей клиента для экранов (из фикстур). Новые сначала.
-    TODO lead: после B-04 брать из mock-банка, чтобы были видны и черновики, созданные агентом."""
-    raw = json.loads((FIX / "documents.json").read_text(encoding="utf-8")).get(str(client_id), [])
-    result = []
-    for d in (Document(**x) for x in raw):
-        result.append(
-            DocumentSummary(
-                id=d.id,
-                date=d.attr(Attr.DOC_DATE),
-                amount=d.attr(Attr.AMOUNT),
-                currency="BYN" if d.attr(Attr.CURRENCY_CODE) in (None, "933") else str(d.attr(Attr.CURRENCY_CODE)),
-                counterparty=d.attr(Attr.CONTRAGENT),
-                purpose=d.attr(Attr.PURPOSE),
-                payer_account=d.attr(Attr.CUSTOMER_ACCOUNT),
-                status_id=d.status.id,
-                status_name=d.status.name,
-                is_favorite=d.isFavorite,
-            )
+    """История платежей клиента для экранов — из mock-банка (видны и черновики агента). Новые сначала."""
+    try:
+        docs = bank_factory(client_id).get_documents(limit=100)
+    except BankError as exc:
+        raise _bank_unavailable(exc) from exc
+    result = [
+        DocumentSummary(
+            id=d.id,
+            date=d.attr(Attr.DOC_DATE),
+            amount=d.attr(Attr.AMOUNT),
+            currency="BYN" if d.attr(Attr.CURRENCY_CODE) in (None, "933") else str(d.attr(Attr.CURRENCY_CODE)),
+            counterparty=d.attr(Attr.CONTRAGENT),
+            purpose=d.attr(Attr.PURPOSE),
+            payer_account=d.attr(Attr.CUSTOMER_ACCOUNT),
+            status_id=d.status.id,
+            status_name=d.status.name,
+            is_favorite=d.isFavorite,
         )
-    result.sort(key=lambda x: tuple(reversed((x.date or "00.00.0000").split("."))), reverse=True)
+        for d in docs
+    ]
+    result.sort(key=lambda x: (tuple(reversed((x.date or "00.00.0000").split("."))), x.id), reverse=True)
     return result
 
 
