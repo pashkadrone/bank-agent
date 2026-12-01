@@ -17,6 +17,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from agent.bank_client import BankClient, BankError, CallInfo
+from agent.errors import describe_failure, failure_text
 from agent.intents import Intent, IntentType
 from agent.llm import LLMClient
 from agent.nlu import parse_intent
@@ -51,6 +52,9 @@ CAPABILITY_EXAMPLES = [
     "Сколько у меня денег?",
     "Хватит ли мне денег до конца месяца?",
 ]
+MAX_MESSAGE_LEN = 1000
+PAYMENT_AND_FIND = {IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT, IntentType.FIND_PAYMENT}
+READ_ONLY_INTENTS = {IntentType.FIND_PAYMENT, IntentType.BALANCE, IntentType.FORECAST}
 RETRY_PHRASES = {"повторить", "повтори попытку", "повторить попытку", "попробуй еще раз", "попробовать еще раз"}
 ALL_TIME_PHRASES = {"искать за все время", "найди за все время", "за все время", "поищи за все время"}
 OTHER_CP_PHRASES = {"выбрать другого контрагента", "другого контрагента", "другой контрагент"}
@@ -184,6 +188,7 @@ class Context:
     documents: list[Document] = field(default_factory=list)
     docs_error: BankError | None = None
     docs_call: CallInfo | None = None
+    cp_error: BankError | None = None  # справочник контрагентов не загрузился (разбор идёт по истории платежей)
 
     @property
     def names(self) -> list[str]:
@@ -208,6 +213,9 @@ class BankAgent:
     # ---------- AgentProtocol ----------
 
     def handle(self, session_id: str, client_id: int, message: str) -> AgentResponse:
+        rejected = self._reject_message(message)
+        if rejected is not None:  # пустое / слишком длинное: банк не трогаем, состояние диалога не меняем
+            return rejected
         state = self._state(session_id, client_id)
         bank = self._bank_factory(client_id, session_id)
         plain = _plain(message)
@@ -247,10 +255,26 @@ class BankAgent:
             state.last_intent = intent
 
         trace = Trace(carried)
+        if source == "rules_fallback":
+            trace.add(
+                StepKind.INTENT,
+                "Языковая модель недоступна, запрос разобран резервными правилами",
+                "Локальная LLM не ответила; смысл запроса определён по ключевым словам, возможны неточности.",
+                Basis.GAP,
+            )
+        if ctx.cp_error is not None and intent.type in PAYMENT_AND_FIND:
+            trace.add(
+                StepKind.API_CALL,
+                "Не получил справочник контрагентов",
+                f"{ctx.cp_error.human_message} (HTTP {ctx.cp_error.status}); получателей ищу по истории платежей.",
+                Basis.GAP,
+                source=f"{ctx.cp_error.method} {ctx.cp_error.path}",
+                http_status=ctx.cp_error.status,
+            )
         try:
             response = self._dispatch(state, bank, ctx, intent, trace, account_choice)
         except BankError as err:
-            response = self._bank_error(state, intent, err, trace, bank.last_call)
+            response = self._bank_error(state, intent, err, trace)
         if expired_note:
             response.text += f"\n\n{expired_note}"
 
@@ -260,6 +284,23 @@ class BankAgent:
         state.last_trace = trace.steps
         state.last_response = response
         return response
+
+    @staticmethod
+    def _reject_message(message: str) -> AgentResponse | None:
+        if not message.strip():
+            title, text = "Пустое сообщение", "Вы отправили пустое сообщение. Напишите, что нужно сделать."
+        elif len(message) > MAX_MESSAGE_LEN:
+            title = "Слишком длинное сообщение"
+            text = (
+                f"Сообщение слишком длинное ({len(message)} символов), не смогу его надёжно разобрать. "
+                f"Сформулируйте короче — до {MAX_MESSAGE_LEN} символов. Ничего не отправлено."
+            )
+        else:
+            return None
+        step = TraceStep(n=1, kind=StepKind.CLARIFY, title=title, detail="Запрос не разбирался.", basis=Basis.GAP)
+        return AgentResponse(
+            kind=ResponseKind.CLARIFICATION, text=text, suggestions=list(CAPABILITY_EXAMPLES), trace=[step]
+        )
 
     def confirm(self, session_id: str, draft_id: str, approved: bool, otp: str | None = None) -> AgentResponse:
         """«Да»/«нет» по черновику. Подпись уходит в банк только отсюда и только при approved=True (AGENTS.md №1).
@@ -453,32 +494,13 @@ class BankAgent:
         return f"Платёж не отправлен: вы не подтвердили черновик №{document_id}."
 
     def explain(self, session_id: str) -> AgentResponse:
-        """Простое объяснение по trace последнего сценария (шаблон, без LLM). Полная версия — L-10."""
-        state = self._sessions.get(session_id)
-        if state is None or not state.last_trace:
-            return AgentResponse(kind=ResponseKind.ANSWER, text="Пока нечего объяснять — задайте мне вопрос.")
-        steps = state.last_trace
-        parts: list[str] = []
+        """«Почему ты так решил?» — полное объяснение последнего сценария по trace (L-10, agent/explain.py, без LLM)."""
+        from agent.explain import explain_response  # внутри — explain.py сам не импортирует core
 
-        facts = [s for s in steps if s.basis == Basis.FACT and s.source]
-        if facts:
-            lines = [
-                f"- {s.title}: `{s.source}`"
-                + (f" (HTTP {s.http_status})" if s.http_status else "")
-                + (f" — {s.detail}" if s.detail else "")
-                for s in facts
-            ]
-            parts.append("**Какие данные получил**\n" + "\n".join(lines))
-        parts.append(
-            "**Что сделал**\n" + "\n".join(f"{s.n}. {s.title}" + (f" — {s.detail}" if s.detail else "") for s in steps)
-        )
-        for basis, header in ((Basis.ASSUMPTION, "**Допущения**"), (Basis.GAP, "**Чего не хватило**")):
-            found = [s for s in steps if s.basis == basis]
-            if found:
-                parts.append(
-                    header + "\n" + "\n".join(f"- {s.title}" + (f": {s.detail}" if s.detail else "") for s in found)
-                )
-        return AgentResponse(kind=ResponseKind.ANSWER, text="\n\n".join(parts), trace=steps)
+        state = self._sessions.get(session_id)
+        if state is None:
+            return explain_response([], None)
+        return explain_response(state.last_trace, state.last_response)
 
     # ---------- Состояние и понимание ----------
 
@@ -501,8 +523,12 @@ class BankAgent:
 
     def _understand(self, state: SessionState, message: str, plain: str, ctx: Context) -> tuple[Intent, str]:
         """Вернуть (намерение, источник разбора). Учитывает контекст диалога."""
-        if state.retry_intent is not None and plain in RETRY_PHRASES:
-            return state.retry_intent, "retry"
+        if plain in RETRY_PHRASES:
+            if state.retry_intent is not None:
+                return state.retry_intent, "retry"
+            if state.last_intent is not None and state.last_intent.type in READ_ONLY_INTENTS:
+                return state.last_intent, "retry"  # чтение безопасно выполнить ещё раз
+            return Intent(type=IntentType.UNKNOWN, source="retry_empty"), "retry"
         last = state.last_intent
         if last is not None and last.type == IntentType.FIND_PAYMENT and last.counterparty:
             if plain in ALL_TIME_PHRASES:
@@ -554,8 +580,8 @@ class BankAgent:
         ctx = Context()
         try:
             ctx.counterparties = bank.get_counterparties()
-        except BankError:
-            pass
+        except BankError as err:
+            ctx.cp_error = err
         try:
             ctx.documents = bank.get_documents()
             ctx.docs_call = bank.last_call
@@ -587,6 +613,19 @@ class BankAgent:
             return self._find_payment(state, bank, ctx, intent, trace)
         if kind == IntentType.BALANCE:
             return self._balance(state, bank, intent, trace)
+        if kind == IntentType.UNKNOWN and intent.source == "retry_empty":
+            trace.add(
+                StepKind.CLARIFY,
+                "Повторять нечего",
+                "Нет запроса, который не удался или можно безопасно повторить.",
+                Basis.GAP,
+            )
+            return AgentResponse(
+                kind=ResponseKind.CLARIFICATION,
+                text="Повторять нечего: последний запрос не завершился ошибкой. "
+                "Платёж повторно без вашей команды я не создаю. Что сделать?",
+                suggestions=list(CAPABILITY_EXAMPLES),
+            )
         if kind == IntentType.UNKNOWN:
             trace.add(StepKind.CLARIFY, "Не понял запрос", "Не нашёл в сообщении знакомого действия.", Basis.GAP)
             return AgentResponse(
@@ -649,7 +688,21 @@ class BankAgent:
             Basis.GAP if warning else Basis.FACT,
         )
         found = self._filter_by_counterparty(docs, option_name, unp)
-        return self._answer_find(bank, intent, option_name, found, call, period, warning, trace)
+        response = self._answer_find(bank, intent, option_name, found, call, period, warning, trace)
+        if received == 0:  # банк ответил пустым списком (S11): это не ошибка, но и не «платежей нет»
+            trace.add(
+                StepKind.DECISION,
+                "Банк вернул пустую историю платежей",
+                "Список документов пуст: возможно, данные ещё не загрузились или период задан слишком узко.",
+                Basis.GAP,
+            )
+            state.retry_intent = intent
+            response.text = response.text.replace(
+                "Изменить период или контрагента?",
+                "Банк вернул пустую историю платежей. Изменить период или контрагента, или повторить запрос позже?",
+            )
+            response.suggestions = _unique(["Повторить", "Искать за всё время", *response.suggestions])
+        return response
 
     @staticmethod
     def _in_period(doc: Document, intent: Intent) -> bool:
@@ -776,37 +829,35 @@ class BankAgent:
         text = f"Всего на счетах: **{total_text}**.\n\n" + "\n".join(lines)
         return AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=["Хватит ли мне денег до конца месяца?"])
 
-    # ---------- Ошибки банка (основа L-09) ----------
+    # ---------- Ошибки банка (L-09) ----------
 
-    def _bank_error(
-        self, state: SessionState, intent: Intent, err: BankError, trace: Trace, call: CallInfo | None = None
-    ) -> AgentResponse:
-        what, effect = {
-            IntentType.BALANCE: ("получить остаток по счетам", "не могу назвать сумму"),
-            IntentType.FIND_PAYMENT: ("получить историю платежей", "не могу найти платёж"),
-        }.get(intent.type, ("получить данные из банка", "не могу выполнить запрос"))
-        method = call.method if call is not None and call.path == err.path else "GET"
-        if intent.type in (IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT):
-            what, effect = {
-                "POST": ("создать черновик платежа", "платёж не подготовлен"),
-                "PATCH": ("заполнить реквизиты черновика", "платёж не подготовлен"),
-            }.get(method, ("получить данные для повтора платежа", "не могу подготовить платёж"))
+    def _bank_error(self, state: SessionState, intent: Intent, err: BankError, trace: Trace) -> AgentResponse:
+        """Сбой банка → спокойный ответ: что случилось, что не удалось и чем это кончилось, что можно сделать."""
+        failed = describe_failure(err.method, err.path, intent.type)
         trace.add(
             StepKind.ERROR,
             "Банк вернул ошибку",
-            f"{err.human_message} (HTTP {err.status})",
+            f"Не удалось {failed.action}: {err.human_message} (HTTP {err.status}). {failed.effect}",
             Basis.FACT,
-            source=f"{method} {err.path}",
+            source=f"{err.method} {err.path}",
             http_status=err.status,
         )
-        suggestions: list[str] = []
         if err.retryable:
             state.retry_intent = intent
             suggestions = ["Повторить"]
+            trace.add(
+                StepKind.DECISION,
+                "Остановился и предложил повторить",
+                "Без этих данных продолжать нельзя, а догадываться я не буду: сбой временный, можно повторить запрос.",
+                Basis.FACT,
+            )
         else:
             state.retry_intent = None
-        return AgentResponse(
-            kind=ResponseKind.ERROR,
-            text=f"{err.human_message} Я не смог {what}, поэтому {effect}.",
-            suggestions=suggestions,
-        )
+            suggestions = list(CAPABILITY_EXAMPLES[:2])
+            trace.add(
+                StepKind.DECISION,
+                "Остановился",
+                "Повтор того же запроса не поможет: банк отклонил его по существу.",
+                Basis.FACT,
+            )
+        return AgentResponse(kind=ResponseKind.ERROR, text=failure_text(err, failed), suggestions=suggestions)

@@ -43,9 +43,9 @@ HUMAN_MESSAGES: dict[int, str] = {
     404: "Банк не нашёл запрошенные данные.",
     409: "Документ сейчас нельзя изменить или подписать — он в неподходящем статусе.",
     422: "Банк отклонил данные: проверьте реквизиты.",
-    500: "Сервис банка сейчас не отвечает (внутренняя ошибка на стороне банка).",
-    502: "Банковская система вернула некорректный ответ.",
-    503: "Не удалось связаться с банком — сервис недоступен.",
+    500: "Сервис банка временно недоступен.",
+    502: "Сервис банка временно недоступен (банковская система вернула некорректный ответ).",
+    503: "Сервис банка временно недоступен.",
     504: "Банк не ответил вовремя.",
 }
 
@@ -66,8 +66,9 @@ class CallInfo:
 
 
 class BankError(Exception):
-    def __init__(self, status: int, message: str, path: str, request_id: str) -> None:
+    def __init__(self, status: int, message: str, path: str, request_id: str, method: str = "GET") -> None:
         super().__init__(f"{status} {path}: {message}")
+        self.method = method
         self.status = status
         self.message = message  # текст от банка (может быть техническим)
         self.path = path
@@ -160,7 +161,7 @@ class BankClient:
                     message = resp.json().get("message", message)
                 except ValueError:
                     pass
-            raise BankError(status, message, path, request_id)
+            raise BankError(status, message, path, request_id, method)
         return resp
 
     # ---------- методы API ----------

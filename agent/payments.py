@@ -412,7 +412,7 @@ def new_payment(
             purpose=partial.purpose,
         )
         state.partial = None
-        return agent._bank_error(state, merged, err, trace, bank.last_call)
+        return agent._bank_error(state, merged, err, trace)
     if response.kind != ResponseKind.CLARIFICATION:
         state.partial = None
     return response

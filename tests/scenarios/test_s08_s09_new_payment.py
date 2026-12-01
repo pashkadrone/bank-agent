@@ -30,7 +30,7 @@ def test_s08_transfer_money_asks_amount_and_recipient(agent):
     assert clarify and clarify[0].basis == Basis.GAP and "платёжное поручение" in clarify[0].detail
 
     why = agent.explain("s")
-    assert "платёжное поручение" in why.text and "Чего не хватило" in why.text
+    assert "платёжное поручение" in why.text and "Почему я задал вопрос" in why.text
 
     done = agent.handle("s", C20, "500 Альфе")
     assert done.kind == ResponseKind.CONFIRMATION_REQUIRED

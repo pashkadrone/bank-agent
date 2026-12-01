@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from agent import get_agent, speech
 from agent.bank_client import BankClient, BankError
-from contracts.agent import AgentResponse
+from contracts.agent import AgentResponse, ResponseKind
 from contracts.audit import AuditEvent, EventType, read_events, write_event
 from contracts.bank import Attr
 
@@ -125,19 +125,34 @@ def health() -> dict:
     return {"status": "ok", "agent": type(_agent).__name__, "warmup": dict(_warmup)}
 
 
+INTERNAL_ERROR_TEXT = (
+    "Что-то пошло не так на моей стороне. Ничего не отправлено, деньги не списаны. "
+    "Попробуйте ещё раз или переформулируйте запрос."
+)
+
+
+def _safe(action: str, call: Callable[[], AgentResponse]) -> AgentResponse:
+    """Баг внутри агента не должен ронять HTTP: трейсбек — в консоль, пользователю — спокойный ответ."""
+    try:
+        return call()
+    except Exception:  # noqa: BLE001 — намеренно ловим всё
+        log.exception("Необработанная ошибка агента (%s)", action)
+        return AgentResponse(kind=ResponseKind.ERROR, text=INTERNAL_ERROR_TEXT)
+
+
 @app.post("/api/chat")
 def chat(req: ChatRequest) -> AgentResponse:
-    return _agent.handle(req.session_id, req.client_id, req.message)
+    return _safe("chat", lambda: _agent.handle(req.session_id, req.client_id, req.message))
 
 
 @app.post("/api/confirm")
 def confirm(req: ConfirmRequest) -> AgentResponse:
-    return _agent.confirm(req.session_id, req.draft_id, req.approved, req.otp)
+    return _safe("confirm", lambda: _agent.confirm(req.session_id, req.draft_id, req.approved, req.otp))
 
 
 @app.post("/api/explain")
 def explain(req: ExplainRequest) -> AgentResponse:
-    return _agent.explain(req.session_id)
+    return _safe("explain", lambda: _agent.explain(req.session_id))
 
 
 @app.get("/api/clients")
