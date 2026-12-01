@@ -86,7 +86,7 @@ def test_s4_denied(agent):
 def test_s5_forecast(agent):
     agent.handle("s", C20, "Хватит ли мне денег до конца месяца?")
     r = explain(agent)
-    for number in ("44 780,00", "1 313,66", "7 881,99"):
+    for number in ("44 780,00", "4 340,30", "8 150,40", "12 490,70", "32 289,30"):
         assert number in r.text
     assert "может быть неверным" in r.text and "плановые платежи или поступления" in r.text
     assert "Чего не хватило" in r.text and "поступлени" in r.text and "занижен" in r.text

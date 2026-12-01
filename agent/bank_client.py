@@ -209,6 +209,12 @@ class BankClient:
         data = self._request("GET", f"/api/v1/clients/{self.client_id}/documents", params=params).json()
         return [Document(**d) for d in data]
 
+    def get_scheduled_payments(self, date_from: str | None = None, date_to: str | None = None) -> list[dict]:
+        """Запланированные платежи клиента (D-012, расширение API mock-банка). Даты — YYYY-MM-DD, включительно."""
+        params = {"dateFrom": date_from, "dateTo": date_to}
+        data = self._request("GET", f"/api/v1/clients/{self.client_id}/scheduled-payments", params=params).json()
+        return [dict(r) for r in data]
+
     def create_document(self, creator_id: int = DEMO_SIGNER_ID) -> int:
         body = CreateDocumentRequest(customerCreatorId=creator_id).model_dump()
         resp = self._request("POST", f"/api/v1/clients/{self.client_id}/documents", json=body, idempotent=True)

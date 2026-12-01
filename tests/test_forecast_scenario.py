@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from agent.bank_client import BankClient
 from agent.core import Trace
 from agent.forecast_scenario import forecast_answer
-from contracts.agent import Basis, ResponseKind
+from contracts.agent import Basis, ResponseKind, StepKind
 from contracts.audit import read_events
 from contracts.bank import Attr
 from mock_bank import app as mock_bank
@@ -32,19 +32,23 @@ def run(client_id: int):
 
 
 def test_s5_enough():
-    # Клиент 20: остаток 24950.00 + 19830.00 = 44780.00 BYN. Учтённые платежи (17020/17041, BYN, <= 24.11.2026)
-    # суммарно 18391.30 BYN, история 14 дн. (с 11.11 по 24.11 включительно) -> 18391.30 / 14 = 1313.66 BYN/дн.
-    # До конца месяца 6 дн. (25..30.11): списания = 1313.66 * 6 = 7881.99; прогноз = 44780.00 - 7881.99 = 36898.01 > 0.
+    # Клиент 20 (L-15, D-012): остаток 44780.00 BYN. Плановые до 30.11: Альфа 2500.00 (28.11) + ФСЗН 1840.30 (30.11)
+    # = 4340.30 (факт). Прошлые платежи Альфе исключены из среднего; прочие 16300.80 за 12 дн. = 1358.40/дн.,
+    # * 6 дн. = 8150.40 (оценка). Всего 12490.70; прогноз 44780.00 - 12490.70 = 32289.30 > 0.
+    # Налог 15.12 — не в этом месяце.
     r, _ = run(C20)
     assert r.kind == ResponseKind.ANSWER
     assert "**Хватит.**" in r.text and "44 780,00" in r.text
-    assert "36 898,01" in r.text and "7 881,99" in r.text
+    assert "4 340,30" in r.text and "8 150,40" in r.text and "12 490,70" in r.text and "32 289,30" in r.text
+    assert "**Плановые платежи до конца месяца (факт):**" in r.text
+    assert "28.11 — ООО Альфа, 2 500,00 BYN" in r.text and "30.11 — ФСЗН" in r.text
+    assert "ИМНС" not in r.text  # срок 15.12 — за пределами месяца
     assert "**Допущения:**" in r.text and "**Чего не хватает в данных:**" in r.text
-    assert "крупный плановый платёж" in r.text
+    assert "внеплановый крупный платёж" in r.text
     bases = {s.basis for s in r.trace}
     assert {Basis.FACT, Basis.ASSUMPTION, Basis.GAP} <= bases
     sources = " ".join(s.source or "" for s in r.trace)
-    assert "/balance" in sources and "/documents" in sources
+    assert "/balance" in sources and "/documents" in sources and "/scheduled-payments" in sources
     assert all(s.http_status == 200 for s in r.trace if s.source)
     assert r.suggestions == ["Почему ты так решил?", "Покажи последние платежи"]
 
@@ -55,16 +59,27 @@ def test_s6_not_enough():
     assert "пополнить" in r.text and "**Допущения:**" in r.text
 
 
-def test_s7_unknown_no_history():
+def test_s7_no_history_only_known_payments():
+    # Клиент 33: истории нет, но есть плановый налог 4380.00 на 26.11 -> вывод только по известным списаниям.
     r, _ = run(C33)
     balance = next(
         b["balance"] for b in json.load(open("data/fixtures/balances.json", encoding="utf-8")) if b["clientId"] == C33
     )
     assert balance == "16750.00"
-    assert "**Не могу дать прогноз**" in r.text and "16 750,00" in r.text
-    assert "истории" in r.text
-    assert "нет данных о поступлениях" in r.text
+    assert "**Хватит.**" in r.text and "16 750,00" in r.text and "4 380,00" in r.text and "12 370,00" in r.text
+    assert "в среднем" not in r.text  # среднего нет — оценивать не по чему
+    assert "нет истории прочих платежей" in r.text and "нет данных о поступлениях" in r.text
     assert any(s.basis == Basis.GAP for s in r.trace)
+
+
+def test_scheduled_failure_is_a_gap_not_an_error():
+    admin = TestClient(mock_bank.app)
+    admin.post("/_admin/faults", json={"path_contains": "/scheduled-payments", "status": 503})
+    r, _ = run(C20)
+    assert r.kind == ResponseKind.ANSWER and "**Хватит.**" in r.text
+    assert "не удалось получить плановые платежи" in r.text
+    assert "36 898,01" in r.text  # расчёт по истории целиком, как без плановых
+    assert any(s.kind == StepKind.ERROR and s.http_status == 503 for s in r.trace)
 
 
 @pytest.mark.parametrize("client_id", [C24, C34])

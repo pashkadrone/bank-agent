@@ -1,7 +1,8 @@
-"""L-08: сценарий «Хватит ли мне денег до конца месяца?» (D-008).
+"""L-08/L-15: сценарий «Хватит ли мне денег до конца месяца?» (D-008, D-012 — плановые платежи).
 
 Сценарий только собирает данные из банка, вызывает чистый расчёт agent.forecast.forecast и оформляет ответ:
-факты, допущения и пробелы в данных показываются раздельно. Ошибки банка (BankError) не перехватываются.
+факты, допущения и пробелы в данных показываются раздельно. Ошибки банка (BankError) не перехватываются —
+кроме плановых платежей: без них прогноз строится по истории, а сбой честно указывается как пробел.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from agent.bank_client import BankClient
+from agent.bank_client import BankClient, BankError
 from agent.core import Trace, format_money
 from agent.forecast import ForecastResult, forecast
 from agent.intents import today as demo_today
@@ -19,8 +20,7 @@ from contracts.bank import Balance, Document
 
 SUGGESTIONS = ["Почему ты так решил?", "Покажи последние платежи"]
 CAVEAT = (
-    "Это допущение, а не факт: если в конце месяца есть крупный плановый платёж или поступление, "
-    "реальный результат будет другим."
+    "Это допущение, а не факт: если будет внеплановый крупный платёж или поступление, реальный результат будет другим."
 )
 
 
@@ -36,12 +36,19 @@ def _verdict_text(r: ForecastResult) -> str:
             f"**Не могу дать прогноз** — известно только одно: на счетах {total}. "
             "Оценить будущие расходы не по чему: в банке нет истории исполненных платежей в BYN."
         )
-    assert r.avg_daily_outflow is not None and r.expected_outflow is not None
-    assert r.projected_end_balance is not None
-    base = (
-        f"На счетах {total}. По истории платежей вы тратите в среднем {format_money(r.avg_daily_outflow)} в день; "
-        f"до конца месяца {r.days_left} дн. → ожидаемые списания ≈ {format_money(r.expected_outflow)}. "
-    )
+    assert r.expected_outflow is not None and r.projected_end_balance is not None
+    base = f"На счетах {total}. "
+    if r.scheduled:
+        base += f"Известные списания до конца месяца (факт): {format_money(r.known_outflow)}. "
+    if r.avg_daily_outflow is not None:
+        other = r.expected_outflow - r.known_outflow
+        base += (
+            f"{'Прочие расходы' if r.scheduled else 'По истории платежей вы тратите'} в среднем "
+            f"{format_money(r.avg_daily_outflow)} в день; до конца месяца {r.days_left} дн. → "
+            f"{'ещё ' if r.scheduled else 'ожидаемые списания '}≈ {format_money(other)} (оценка). "
+        )
+    if r.scheduled:
+        base += f"Всего ожидаемые списания ≈ {format_money(r.expected_outflow)}. "
     if r.verdict == "enough":
         return f"**Хватит.** {base}Останется ≈ {format_money(r.projected_end_balance)}."
     lack = format_money(-r.projected_end_balance)
@@ -55,11 +62,22 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
+def _scheduled_block(r: ForecastResult) -> str:
+    lines = []
+    for rec in r.scheduled:
+        due = date.fromisoformat(rec["due_date"]).strftime("%d.%m")
+        amount = format_money(Decimal(str(rec["amount"])))
+        lines.append(f"{due} — {rec.get('counterparty', '—')}, {amount}: {rec.get('purpose', '')}")
+    return "**Плановые платежи до конца месяца (факт):**\n" + _bullets(lines)
+
+
 def _text(r: ForecastResult) -> str:
     assumptions = list(r.assumptions)
     if r.verdict != "unknown":
         assumptions.append(CAVEAT)
     parts = [_verdict_text(r)]
+    if r.scheduled:
+        parts.append(_scheduled_block(r))
     parts.append(
         "**Допущения:**\n" + (_bullets(assumptions) if assumptions else "- Допущений нет: прогноз не строился.")
     )
@@ -100,7 +118,24 @@ def forecast_answer(
         call=bank.last_call,
     )
 
-    result = forecast(balances, documents, today)
+    scheduled: list[dict] = []
+    scheduled_gap = None
+    try:
+        scheduled = bank.get_scheduled_payments(date_from=today.isoformat())
+        trace.add(
+            StepKind.API_CALL,
+            "Получил плановые платежи",
+            f"Записей с {today.strftime('%d.%m.%Y')}: {len(scheduled)}.",
+            Basis.FACT,
+            call=bank.last_call,
+        )
+    except BankError as err:
+        scheduled_gap = f"не удалось получить плановые платежи ({err.human_message}) — прогноз только по истории"
+        trace.add(StepKind.ERROR, "Не получил плановые платежи", scheduled_gap, Basis.GAP, call=bank.last_call)
+
+    result = forecast(balances, documents, today, scheduled)
+    if scheduled_gap:
+        result.gaps.insert(0, scheduled_gap)
     if not client.accounts:
         result.gaps.insert(0, "у клиента нет счетов — остаток неизвестен")
     for fact in result.facts:
@@ -135,6 +170,8 @@ def forecast_answer(
                 "total_balance": str(result.total_balance),
                 "expected_outflow": str(result.expected_outflow),
                 "projected_end_balance": str(result.projected_end_balance),
+                "known_outflow": str(result.known_outflow),
+                "scheduled_ids": [r.get("id") for r in result.scheduled],
             },
         )
     )

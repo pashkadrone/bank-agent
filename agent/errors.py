@@ -27,6 +27,7 @@ ACTIONS: list[tuple[str, re.Pattern[str], str, str]] = [
     ("GET", re.compile(r"/accounts/[^/]+/balance$"), "balance", "проверить остаток по счёту"),
     ("GET", re.compile(r"/clients/\d+/documents$"), "history", "получить историю платежей"),
     ("GET", re.compile(r"/clients/\d+/counterparties$"), "counterparties", "получить справочник контрагентов"),
+    ("GET", re.compile(r"/clients/\d+/scheduled-payments$"), "scheduled", "получить плановые платежи"),
     ("GET", re.compile(r"/clients/\d+$"), "client", "получить данные клиента"),
     ("POST", re.compile(r"/clients/\d+/documents$"), "create", "создать черновик платежа"),
     ("PATCH", re.compile(r"/documents/\d+$"), "patch", "заполнить реквизиты черновика"),
