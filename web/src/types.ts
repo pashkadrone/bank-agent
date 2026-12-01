@@ -47,3 +47,16 @@ export interface ClientInfo {
   name: string
   accounts: { accountNumber: string; balance: string; currency: string }[]
 }
+
+export interface DocumentSummary {
+  id: number
+  date: string | null // ДД.ММ.ГГГГ
+  amount: string | null
+  currency: string
+  counterparty: string | null
+  purpose: string | null
+  payer_account: string | null
+  status_id: number
+  status_name: string
+  is_favorite: boolean
+}

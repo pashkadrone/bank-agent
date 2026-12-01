@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from agent import get_agent
 from contracts.agent import AgentResponse
 from contracts.audit import AuditEvent, read_events
+from contracts.bank import Attr, Document
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "data" / "fixtures"
@@ -85,6 +86,46 @@ def clients() -> list[ClientInfo]:
             if b["clientId"] == c["id"]
         ]
         result.append(ClientInfo(id=c["id"], name=c["name"], accounts=accs))
+    return result
+
+
+class DocumentSummary(BaseModel):
+    """Плоская карточка платёжки для экранов «Главная» и «Документы»."""
+
+    id: int
+    date: str | None  # ДД.ММ.ГГГГ
+    amount: str | None
+    currency: str
+    counterparty: str | None
+    purpose: str | None
+    payer_account: str | None
+    status_id: int
+    status_name: str
+    is_favorite: bool
+
+
+@app.get("/api/documents")
+def documents(client_id: int) -> list[DocumentSummary]:
+    """История платежей клиента для экранов (из фикстур). Новые сначала.
+    TODO lead: после B-04 брать из mock-банка, чтобы были видны и черновики, созданные агентом."""
+    raw = json.loads((FIX / "documents.json").read_text(encoding="utf-8")).get(str(client_id), [])
+    result = []
+    for d in (Document(**x) for x in raw):
+        result.append(
+            DocumentSummary(
+                id=d.id,
+                date=d.attr(Attr.DOC_DATE),
+                amount=d.attr(Attr.AMOUNT),
+                currency="BYN" if d.attr(Attr.CURRENCY_CODE) in (None, "933") else str(d.attr(Attr.CURRENCY_CODE)),
+                counterparty=d.attr(Attr.CONTRAGENT),
+                purpose=d.attr(Attr.PURPOSE),
+                payer_account=d.attr(Attr.CUSTOMER_ACCOUNT),
+                status_id=d.status.id,
+                status_name=d.status.name,
+                is_favorite=d.isFavorite,
+            )
+        )
+    result.sort(key=lambda x: tuple(reversed((x.date or "00.00.0000").split("."))), reverse=True)
     return result
 
 

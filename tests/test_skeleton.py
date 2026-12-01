@@ -64,3 +64,9 @@ def test_agent_http_api():
     clients = api.get("/api/clients").json()
     vasin = next(c for c in clients if c["id"] == 2000000020)
     assert [a["balance"] for a in vasin["accounts"]] == ["24950.00", "19830.00"]
+
+
+def test_agent_documents_endpoint():
+    docs = TestClient(agent_app).get("/api/documents", params={"client_id": 2000000020}).json()
+    assert len(docs) == 6
+    assert docs[0]["date"] == "18.11.2026" and docs[0]["amount"] == "6750.80"

@@ -1,5 +1,5 @@
 // Все запросы к API агента — только через этот файл.
-import type { AgentResponse, ClientInfo } from './types'
+import type { AgentResponse, ClientInfo, DocumentSummary } from './types'
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(path, {
@@ -18,4 +18,6 @@ export const api = {
     post<AgentResponse>('/api/confirm', { session_id, draft_id, approved }),
   explain: (session_id: string) => post<AgentResponse>('/api/explain', { session_id }),
   clients: async (): Promise<ClientInfo[]> => (await fetch('/api/clients')).json(),
+  documents: async (clientId: number): Promise<DocumentSummary[]> =>
+    (await fetch(`/api/documents?client_id=${clientId}`)).json(),
 }

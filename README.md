@@ -39,7 +39,7 @@ contracts/ — общие модели: банк API, ответ агента, �
 | `contracts/` | Pydantic-модели: API банка, `AgentResponse` / `TraceStep`, аудит | lead |
 | `agent/` | Разбор запроса, цепочки, подтверждение, объяснения; `server.py` — HTTP API для фронта | lead (`forecast.py` — backend) |
 | `mock_bank/` | Имитация API банка по спецификациям, внедрение сбоев | backend |
-| `web/` | React: чат, карточка платежа, «Почему?», журнал аудита, панель сбоев | frontend |
+| `web/` | React: веб-макет приложения «СберБизнес» (образцы в `docs/design/`) + AI-помощник | frontend |
 | `data/raw` → `data/fixtures` | Данные организаторов → нормализованный JSON (`make fixtures`) | — |
 | `docs/spec/` | ТЗ и спецификации API (из docx организаторов) | — |
 | `docs/tasks/` | ТЗ на каждого участника с проверками | lead |
