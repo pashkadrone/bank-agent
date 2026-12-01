@@ -12,14 +12,14 @@ Mock-банк хранит созданные документы **в памят
 
 ---
 
-### [ ] B-00. Окружение (Ч0–Ч1)
+### [x] B-00. Окружение (Ч0–Ч1)
 **Сделать (Windows):** установить [Git for Windows](https://git-scm.com/download/win), uv (`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`),
 [Node.js 20+](https://nodejs.org), Codex (расширение Codex в VS Code или Codex CLI). В PowerShell: `git clone https://github.com/pashkadrone/bank-agent`,
 `cd bank-agent`, `git checkout backend`, `uv run tasks.py setup`, `uv run tasks.py bank`.
 Все команды проекта — `uv run tasks.py …` (make на Windows нет). Файлы читать/писать с `encoding="utf-8"`.
 **Проверка:** http://localhost:8000/docs открывается; `GET /api/v1/clients/2000000020` возвращает Васина; `uv run tasks.py check` зелёный.
 
-### [ ] B-01. Заголовки, авторизация, единый формат ошибок (Ч1–Ч3) — spec: все файлы, D-003
+### [x] B-01. Заголовки, авторизация, единый формат ошибок (Ч1–Ч3) — spec: все файлы, D-003
 **Сделать:**
 - Middleware: нет `X-Request-ID` → 400; нет или пустой `Authorization: Bearer …` → 401. `X-Request-ID` возвращать в ответе.
 - Все ошибки — формат `contracts.bank.ApiError` (функция `api_error` уже есть). Нечисловой `id` клиента → 400, не 422 FastAPI.
