@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from agent import get_agent
+from agent import get_agent, speech
 from contracts.agent import AgentResponse
-from contracts.audit import AuditEvent, read_events
+from contracts.audit import AuditEvent, EventType, read_events, write_event
 from contracts.bank import Attr, Document
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -132,3 +132,27 @@ def documents(client_id: int) -> list[DocumentSummary]:
 @app.get("/api/audit")
 def audit(limit: int = 200) -> list[AuditEvent]:
     return read_events(limit=limit)
+
+
+@app.post("/api/transcribe")
+def transcribe(file: UploadFile = File(...)) -> speech.TranscriptionResult:  # noqa: B008
+    """Голос → текст (локальный Whisper, D-010). Обычный def: тяжёлая работа идёт в пуле потоков.
+    Текст только подставляется в поле ввода на фронте; в аудит пишем метаданные без текста и аудио."""
+    try:
+        result = speech.transcribe(file.file.read(speech.MAX_BYTES + 1), file.filename)
+    except speech.SpeechError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Распознавание временно недоступно") from exc
+    write_event(
+        AuditEvent(
+            event=EventType.VOICE_TRANSCRIBED,
+            actor="user",
+            details={
+                "duration_s": result.duration_s,
+                "chars": len(result.text),
+                "model": result.model,
+            },
+        )
+    )
+    return result

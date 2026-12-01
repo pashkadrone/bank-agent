@@ -30,6 +30,7 @@ class EventType(StrEnum):
     PAYMENT_BLOCKED = "payment_blocked"  # попытка подписи без подтверждения — заблокирована
     FORECAST = "forecast"  # выдан прогноз
     FAULT_INJECTED = "fault_injected"  # mock-банк намеренно вернул ошибку (демо)
+    VOICE_TRANSCRIBED = "voice_transcribed"  # голос распознан (D-010): только длительность и число символов
 
 
 class AuditEvent(BaseModel):
