@@ -14,6 +14,7 @@ import json
 import os
 import re
 from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fastapi import FastAPI, Header, Query, Request
@@ -22,10 +23,14 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from contracts.bank import (
+    READ_ONLY_ATTRS,
+    REQUIRED_FOR_SIGN,
     STATUS_NAMES,
     Attr,
     CreateDocumentRequest,
     CreateDocumentResponse,
+    DocAttribute,
+    PatchDocumentRequest,
     StatusId,
 )
 
@@ -334,3 +339,128 @@ def create_document(
     if idempotency_key:
         IDEMPOTENCY[(client_id, idempotency_key)] = (payload, doc_id)
     return created_response(client_id, doc_id)
+
+
+# ---------- B-05: заполнение черновика (PATCH) ----------
+
+KNOWN_ATTRS = {v for k, v in vars(Attr).items() if not k.startswith("_")}
+IBAN_ATTRS = {Attr.CUSTOMER_ACCOUNT, Attr.CONTRAGENT_ACCOUNT}
+EDITABLE_STATUSES = {StatusId.DRAFT.value, StatusId.READY_TO_SIGN.value}
+ATTR_TITLES = {
+    Attr.CUSTOMER_ACCOUNT: "счёт списания",
+    Attr.AMOUNT: "сумма",
+    Attr.PURPOSE: "назначение платежа",
+    Attr.CONTRAGENT: "получатель",
+    Attr.CONTRAGENT_UNP: "УНП получателя",
+    Attr.CONTRAGENT_ACCOUNT: "счёт получателя",
+}
+
+
+def find_document(client_id: int, doc_id: int) -> dict | None:
+    return next((d for d in client_documents(client_id) if d["id"] == doc_id), None)
+
+
+def check_amount(value: str) -> str | None:
+    """Текст ошибки для суммы: должна быть числом > 0 не более чем с 2 знаками после точки."""
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        return f"Сумма должна быть числом, получено: {value}"
+    if not amount.is_finite() or amount <= 0:
+        return "Сумма должна быть больше нуля"
+    if amount.as_tuple().exponent < -2:
+        return "Сумма может иметь не более 2 знаков после точки"
+    return None
+
+
+def check_attr_value(client_id: int, attr: DocAttribute) -> str | None:
+    """Текст ошибки (422) для значения реквизита или None. Пустые значения (очистка) не проверяются."""
+    if not attr.value:
+        return None
+    if attr.enumName == Attr.AMOUNT:
+        return check_amount(attr.value)
+    if attr.enumName in IBAN_ATTRS and not IBAN_RE.fullmatch(attr.value):
+        return f"Некорректный IBAN в реквизите {attr.enumName}: {attr.value}"
+    if attr.enumName == Attr.CUSTOMER_ACCOUNT and not any(
+        b["accountNumber"] == attr.value and b["clientId"] == client_id for b in BALANCES
+    ):
+        return f"Счёт списания {attr.value} не принадлежит клиенту {client_id}"
+    return None
+
+
+def check_patch_body(request: Request, client_id: int, body: PatchDocumentRequest) -> JSONResponse | None:
+    """400 — дубли, read-only и неизвестные реквизиты; 422 — неверные значения."""
+    names = [a.enumName for a in body.attributes]
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    if duplicates:
+        return api_error(request, 400, "Bad Request", f"Реквизиты повторяются в запросе: {', '.join(duplicates)}")
+    readonly = [n for n in names if n in READ_ONLY_ATTRS]
+    if readonly:
+        return api_error(request, 400, "Bad Request", f"Реквизиты только для чтения: {', '.join(readonly)}")
+    unknown = [n for n in names if n not in KNOWN_ATTRS]
+    if unknown:
+        return api_error(request, 400, "Bad Request", f"Неизвестные реквизиты: {', '.join(unknown)}")
+    for attr in body.attributes:
+        problem = check_attr_value(client_id, attr)
+        if problem:
+            return api_error(request, 422, "Unprocessable Entity", problem)
+    return None
+
+
+def merge_attributes(doc: dict, changes: list[DocAttribute]) -> None:
+    """Обновляет существующие реквизиты на месте, новые добавляет в конец, пустые значения удаляют реквизит."""
+    attrs: list[dict] = doc["attributes"]
+    for change in changes:
+        value = change.value or None
+        existing = next((a for a in attrs if a["enumName"] == change.enumName), None)
+        if value is None:
+            if existing is not None:
+                attrs.remove(existing)
+        elif existing is not None:
+            existing["value"] = value
+        else:
+            attrs.append({"enumName": change.enumName, "value": value})
+
+
+def set_status(doc: dict) -> None:
+    """17010, если заполнены все REQUIRED_FOR_SIGN, иначе 17001 со списком незаполненных полей."""
+    filled = {a["enumName"] for a in doc["attributes"] if a.get("value")}
+    missing = [n for n in REQUIRED_FOR_SIGN if n not in filled]
+    if missing:
+        sid, icon, color = StatusId.DRAFT, "InProgress", "#F5A623"
+        text = "Не заполнены обязательные поля: " + ", ".join(f"{ATTR_TITLES[n]} ({n})" for n in missing)
+    else:
+        sid, icon, color, text = StatusId.READY_TO_SIGN, "Success", "#21A19A", None
+    doc["status"] = {
+        "id": sid.value,
+        "name": STATUS_NAMES[sid],
+        "businessDescription": text,
+        "iconName": icon,
+        "statusColor": color,
+    }
+
+
+@app.patch("/api/v1/clients/{client_id}/documents/{doc_id}")
+def patch_document(client_id: int, doc_id: int, body: PatchDocumentRequest, request: Request):
+    denied = check_client_access(request, client_id)
+    if denied:
+        return denied
+    doc = find_document(client_id, doc_id)
+    if doc is None:
+        return api_error(request, 404, "Not Found", f"Документ {doc_id} клиента {client_id} не найден")
+    if doc["status"]["id"] not in EDITABLE_STATUSES:
+        name = doc["status"]["name"]
+        return api_error(request, 409, "Conflict", f"Документ в статусе «{name}» нельзя редактировать")
+    invalid = check_patch_body(request, client_id, body)
+    if invalid:
+        return invalid
+    changes = [DocAttribute(enumName=a.enumName, value=a.value) for a in body.attributes]
+    for change in changes:
+        if change.enumName == Attr.AMOUNT and change.value:
+            change.value = f"{Decimal(change.value):.2f}"
+    changes.append(DocAttribute(enumName=Attr.CUSTOMER_UNP, value=CLIENTS[client_id]["unp"]))
+    merge_attributes(doc, changes)
+    if body.isFavorite is not None:
+        doc["isFavorite"] = body.isFavorite
+    set_status(doc)
+    return doc
