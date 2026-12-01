@@ -71,7 +71,7 @@ export default function App() {
           />
         )
       case 'documents':
-        return <DocumentsScreen />
+        return <DocumentsScreen clientId={clientId} />
       case 'products':
         return <ProductsScreen />
       case 'info':
