@@ -73,7 +73,7 @@ Mock-банк хранит созданные документы **в памят
 **Проверка:** включить `{"path_contains":"/documents","status":500,"times":1}` → первый GET documents → 500, второй → 200.
 `mode=empty` → `[]`. `reset` → сбоев нет, созданные документы удалены, балансы исходные.
 
-### [ ] B-08. Аудит на стороне банка (Ч22–Ч24)
+### [x] B-08. Аудит на стороне банка (Ч22–Ч24)
 **Сделать:** middleware пишет на каждый запрос `AuditEvent(actor="mock_bank", event=API_CALL или API_ERROR, request_id, client_id,
 http_method, path, http_status, duration_ms)` через `contracts.audit.write_event`. Для sign — `document_id` и `amount`.
 

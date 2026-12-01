@@ -5,24 +5,23 @@
 
 ## Сейчас
 - **Ветка:** `backend`
-- **Последняя завершённая задача:** B-07
+- **Последняя завершённая задача:** B-08
 - **В работе:** —
-- **Следующая задача:** B-08 (аудит API-вызовов)
-- **`uv run tasks.py check`:** зелёный (87 passed)
+- **Следующая задача:** см. docs/tasks/backend.md (первая без [x])
+- **`uv run tasks.py check`:** зелёный (95 passed)
 
 ## Что сделано в последней сессии
-- B-07 (D-004): `POST /_admin/faults` (тело `FaultSpec` в mock_bank: `path_contains`, `method`, `status` 400..599 = 500, `times` >= 1 = 1,
-  `mode` error|empty|timeout = error) → 201 + сбой с `id`; невалидное тело → 400 ApiError. `GET /_admin/faults` — активные сбои
-  с оставшимся `times`; `POST /_admin/reset` → `reset_state()`, ответ `{"status": "ok"}`. `/_admin/*` заголовков не требует.
-- Сбои применяются только к `/api/v1/*`, в middleware ПОСЛЕ проверки заголовков (без токена всё равно 401). Первый подходящий
-  (метод + подстрока пути) срабатывает, `times` уменьшается, при 0 сбой удаляется.
-- `error` → ApiError с заданным статусом (в `ERROR_NAMES` добавлены 502/503/504); `empty` → 200 `[]`; `timeout` → ожидание
-  `FAULT_TIMEOUT_SECONDS` (10 по умолчанию, env `MOCK_FAULT_TIMEOUT`, в тестах monkeypatch в 0) и 504.
-- Каждое срабатывание пишет `FAULT_INJECTED` в аудит (actor `mock_bank`, request_id, client_id из `X-Client-Id`, метод, путь, статус,
-  details `mode`/`fault_id`).
-- Решение: `reset_state()` тоже чистит сбои и счётчик их id — один сброс для тестов и `/_admin/reset`.
-- Тесты `tests/test_mock_bank_faults.py` (AUDIT_LOG во временный файл).
-- Ранее: B-01..B-06 (см. «История»).
+- B-08: аудит на стороне mock-банка. Middleware на каждый запрос к `/api/v1/*` и `/_admin/*` пишет `AuditEvent(actor="mock_bank")`:
+  `API_CALL` при статусе < 400, иначе `API_ERROR`; поля `request_id`, `client_id`, `http_method`, `path`, `http_status`,
+  `duration_ms` (perf_counter). Для sign — `document_id` и `amount` из `request.state.audit` (B-06). Пишутся и ответы 400/401 из проверки
+  заголовков, и сработавшие сбои (`FAULT_INJECTED` остаётся отдельным событием перед `API_ERROR`).
+- `client_id`: сначала `X-Client-Id` (кто вызывает, D-003), если нет/нечисловой — id из пути `/clients/{id}`; для `/_admin` и прочего — нет.
+- `/_admin/*` логируем как `API_CALL` (видно в демо, когда включали сбой и делали reset); `/health`, `/docs`, `/openapi.json` — не логируем.
+- Ошибка записи (`OSError`) не роняет запрос: пишется в `logging` (`mock_bank`), запрос обрабатывается дальше.
+- Тесты `tests/test_mock_bank_audit.py` (AUDIT_LOG во временный файл); тест фиксации B-07 поправлен: ищет событие `fault_injected`, а не последнюю строку.
+- `logs/*.jsonl` в `.gitignore` есть. Тесты, не знающие про `AUDIT_LOG` (например, test_skeleton), теперь пишут строки банка в реальный
+  `logs/audit.jsonl` (файл игнорируется git, можно удалять).
+- Ранее: B-01..B-07 (см. «История»).
 
 ## Проблемы и ограничения (что работает не так, как задумано)
 - `tests/test_skeleton.py`: `TestClient` создаётся с заголовками по умолчанию (`Authorization`, `X-Request-ID`) из-за middleware B-01.
@@ -43,6 +42,9 @@
 - lead → агент должен слать на `/api/v1/*` заголовки `Authorization: Bearer demo-token`, `X-Request-ID` и `X-Client-Id`
   (id клиента) — иначе mock-банк вернёт 400/401, а без `X-Client-Id` счёт с общим номером отдаст не ту строку.
 
+- lead → агент должен писать свой `API_CALL` с тем же `X-Request-ID`, что шлёт в банк: тогда строки агента и банка сшиваются по `request_id`
+  (проверено только вручную записанным событием агента, реальную интеграцию проверяет lead).
+
 ## Найденные баги (для frontend: фраза, клиент, что ожидал, что увидел)
 -
 
@@ -57,3 +59,4 @@
 | — | B-05 | PATCH документа: слияние, валидация 400/409/422, авто-УНП, статус 17001/17010; тесты test_mock_bank_fill.py; 68 passed |
 | — | B-06 | Подпись: проверки 409/422, статус 17020, DATE_RECEIVED/DOC_REFERENCE, списание, идемпотентность, хук audit; тесты test_mock_bank_sign.py; 77 passed |
 | — | B-07 | Внедрение сбоев /_admin/faults, /_admin/reset, FAULT_INJECTED в аудит; тесты test_mock_bank_faults.py; 87 passed |
+| — | B-08 | Аудит банка: API_CALL/API_ERROR на /api/v1 и /_admin, document_id/amount для sign, устойчивость к OSError; тесты test_mock_bank_audit.py; 95 passed |

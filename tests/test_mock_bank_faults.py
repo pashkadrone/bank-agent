@@ -114,7 +114,7 @@ def test_fault_is_written_to_audit(tmp_path):
     add_fault(path_contains="/documents", status=502)
     bank.get(DOCS, headers={"X-Client-Id": "2000000020"})
     lines = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()
-    event = json.loads(lines[-1])
+    event = next(e for e in map(json.loads, lines) if e["event"] == "fault_injected")
     assert event["event"] == "fault_injected" and event["actor"] == "mock_bank"
     assert event["request_id"] == "req-f" and event["client_id"] == 2000000020
     assert event["http_method"] == "GET" and event["http_status"] == 502

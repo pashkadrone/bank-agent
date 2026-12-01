@@ -12,8 +12,10 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import logging
 import os
 import re
+import time
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -41,6 +43,8 @@ from contracts.bank import (
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "data" / "fixtures"
+
+logger = logging.getLogger("mock_bank")
 
 app = FastAPI(title="Mock Bank API", version="0.1.0")
 
@@ -172,9 +176,45 @@ async def apply_fault(request: Request) -> JSONResponse | None:
     return api_error(request, status, ERROR_NAMES.get(status, "Error"), "Демо-сбой: банк временно недоступен")
 
 
+def audited(path: str) -> bool:
+    """В аудит пишем /api/v1/* и админ-вызовы /_admin/* (полезно для демо); /health и /docs — нет."""
+    return path.startswith(("/api/v1/", "/_admin/"))
+
+
+def audit_client_id(request: Request) -> int | None:
+    """Кто вызывает: сначала X-Client-Id (идентичность вызывающего, D-003), иначе id из пути /clients/{id}."""
+    header = request.headers.get("X-Client-Id", "")
+    if header.strip().isdecimal():
+        return int(header)
+    match = re.match(r"/api/v1/clients/(\d+)", request.url.path)
+    return int(match.group(1)) if match else None
+
+
+def audit_call(request: Request, response, started: float) -> None:
+    """Пишет API_CALL (<400) или API_ERROR; сбой записи не должен ронять запрос."""
+    extra = getattr(request.state, "audit", None) or {}  # document_id и amount ставит sign (B-06)
+    event = AuditEvent(
+        event=EventType.API_CALL if response.status_code < 400 else EventType.API_ERROR,
+        actor="mock_bank",
+        request_id=request.headers.get("X-Request-ID") or None,
+        client_id=audit_client_id(request),
+        document_id=extra.get("document_id"),
+        http_method=request.method,
+        path=request.url.path,
+        http_status=response.status_code,
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        amount=extra.get("amount"),
+    )
+    try:
+        write_event(event)
+    except OSError:
+        logger.exception("Не удалось записать событие аудита")
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
-    """Проверяет заголовки на /api/v1/* и возвращает X-Request-ID в любом ответе."""
+    """Проверяет заголовки на /api/v1/*, пишет аудит и возвращает X-Request-ID в любом ответе."""
+    started = time.perf_counter()
     response = None
     if request.url.path.startswith("/api/v1/"):
         response = _check_headers(request) or await apply_fault(request)
@@ -183,6 +223,8 @@ async def auth_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID")
     if request_id:
         response.headers["X-Request-ID"] = request_id
+    if audited(request.url.path):
+        audit_call(request, response, started)
     return response
 
 
