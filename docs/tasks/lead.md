@@ -19,7 +19,7 @@
 - `ollama run qwen2.5:7b-instruct "Скажи привет по-русски"` отвечает за < 10 с.
 - `uv run tasks.py check` зелёный, `uv run tasks.py dev` поднимает банк (:8000/docs), агента (:8001/docs) и UI (http://localhost:5173).
 
-### [ ] L-01. Клиент банка `agent/bank_client.py` (Ч1–Ч3)
+### [x] L-01. Клиент банка `agent/bank_client.py` (Ч1–Ч3)
 **Сделать:**
 - Класс `BankClient(base_url, client_id)` на `httpx` с методами: `get_client()`, `get_balance(account)`, `get_counterparties()`,
   `get_documents(**filters)`, `create_document()`, `patch_document(doc_id, attrs)`, `sign_document(doc_id)`.
