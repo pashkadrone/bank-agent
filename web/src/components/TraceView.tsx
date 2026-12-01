@@ -60,7 +60,7 @@ export function TraceView({ trace }: { trace: TraceStep[] }) {
             const hasData = Boolean(step.data) && Object.keys(step.data).length > 0
 
             return (
-              <li key={`${step.n}-${index}`} className="trace-step">
+              <li key={`${step.n}-${index}`} className={`trace-step trace-step--${step.basis}`}>
                 <div className="trace-step-header">
                   <span className="trace-step-icon" aria-hidden="true">
                     {KIND_ICON[step.kind]}
