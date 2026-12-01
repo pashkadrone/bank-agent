@@ -1210,10 +1210,10 @@
     }
 
     .s5-demo-card {
-      padding: 28px 30px;
+      padding: 22px 26px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 11px;
     }
 
     .s5-q {
@@ -1805,8 +1805,8 @@
               <div class="card-glass s2-point">
                 <div class="s2-point-num">2</div>
                 <div>
-                  <h3>Задачи на обычном русском языке</h3>
-                  <p>Ищет операции, повторяет платежи с проверкой реквизитов и оценивает остаток до конца месяца.</p>
+                  <h3>Текстом или голосом 🎤 на русском</h3>
+                  <p>Голосовой ввод работает через локальный Whisper — текст подставляется в поле ввода для проверки перед отправкой.</p>
                 </div>
               </div>
 
@@ -1814,7 +1814,7 @@
                 <div class="s2-point-num">3</div>
                 <div>
                   <h3>Полный контроль у клиента</h3>
-                  <p>Готовит черновик, предупреждает о расхождениях и показывает, откуда взята каждая цифра.</p>
+                  <p>Готовит черновик, предупреждает о расхождениях, запрашивает SMS-код и объясняет, откуда взята каждая цифра.</p>
                 </div>
               </div>
             </div>
@@ -1840,17 +1840,17 @@
                       <div class="p-bal-cap">Всего доступно на счетах</div>
                       <div class="p-bal-val">44 780,00 <span style="font-size:13px;font-weight:600;">BYN</span></div>
                       <div class="p-acc-row">
-                        <span>•• 4812</span><span>24 950,00 BYN</span>
+                        <span>•• 0010</span><span>24 950,00 BYN</span>
                       </div>
                       <div class="p-acc-row">
-                        <span>•• 9031</span><span>19 830,00 BYN</span>
+                        <span>•• 0020</span><span>19 830,00 BYN</span>
                       </div>
                     </div>
                   </div>
                   <div class="p-home-body">
                     <div class="p-tiles">
                       <div class="p-tile">📝 На подпись<span>Новых: 2</span></div>
-                      <div class="p-tile">✉ Переписка<span>Новых: 1</span></div>
+                      <div class="p-tile">✉ Переписка<span>Новых: 3</span></div>
                     </div>
                     <div class="p-ops">
                       <div class="p-ops-head">ОПЕРАЦИИ ПО СЧЕТАМ</div>
@@ -1859,13 +1859,13 @@
                       </div>
                       <div class="p-op-item">
                         <div class="p-op-sum">− 6 750,80 BYN</div>
-                        <div class="p-op-cp">ООО «Гамма»</div>
-                        <div class="p-op-sub">18.11.2026 · Оплата по дог. №14</div>
+                        <div class="p-op-cp">ООО Гамма</div>
+                        <div class="p-op-sub">18.11.2026 · Счёт №91 за оборудование</div>
                       </div>
                       <div class="p-op-item">
-                        <div class="p-op-sum">− 3 420,00 BYN</div>
-                        <div class="p-op-cp">ООО «Бета»</div>
-                        <div class="p-op-sub">12.11.2026 · Поставка материалов</div>
+                        <div class="p-op-sum">− 4 200,00 BYN</div>
+                        <div class="p-op-cp">ООО Гамма</div>
+                        <div class="p-op-sub">17.11.2026 · Оплата комплектующих</div>
                       </div>
                     </div>
                   </div>
@@ -1894,7 +1894,7 @@
                   <div class="p-chat-body">
                     <div class="p-msg-user">Повтори последний платёж Гамме</div>
                     <div class="p-msg-bot">
-                      Нашёл платёж от <strong>18.11.2026</strong> на <strong>6 750,80 BYN</strong> (документ №1042). Черновик подготовлен — проверьте реквизиты.
+                      Нашёл платёж от <strong>18.11.2026</strong> на <strong>6 750,80 BYN</strong> (документ №20095197). Черновик подготовлен.
                       <div class="p-trace-pill">🔍 Как я это сделал · 4 шага ▾</div>
                     </div>
                     <div class="p-draft-mini">
@@ -1902,9 +1902,9 @@
                         <span>Проверьте платёж</span>
                         <span class="p-draft-amt">6 750,80 BYN</span>
                       </div>
-                      <div style="font-size:11px;color:#5b6970;">ООО «Гамма» · УНП 192345678</div>
+                      <div style="font-size:11px;color:#5b6970;">ООО Гамма · УНП 200000103</div>
                       <div class="p-draft-warn">⚠️ Счёт отличается от справочника</div>
-                      <div class="p-draft-btn">Подписать и отправить</div>
+                      <div class="p-draft-btn">Подписать → SMS-код</div>
                     </div>
                     <div class="p-chips">
                       <span class="p-chip">Почему ты так решил?</span>
@@ -1912,7 +1912,8 @@
                     </div>
                   </div>
                   <div class="p-input">
-                    <div class="p-input-box">Напишите помощнику…</div>
+                    <span class="p-send" style="background:#eef4f5;color:#107f8c;font-size:13px;">🎤</span>
+                    <div class="p-input-box">Напишите или продиктуйте…</div>
                     <span class="p-send">↑</span>
                   </div>
                 </div>
@@ -1949,9 +1950,9 @@
               </div>
               <div class="arch-tech">React + TypeScript (Vite)</div>
               <ul class="arch-list">
-                <li>Экран «СберБизнес» и чат</li>
-                <li>Шторка подписи DraftSheet</li>
-                <li>Трасса шагов и журнал аудита</li>
+                <li>Экран «СберБизнес», чат и 🎤 голос</li>
+                <li>Шторки DraftSheet и SMS-кода</li>
+                <li>Трасса шагов, аудит и «Режим жюри»</li>
               </ul>
             </article>
 
@@ -1968,13 +1969,13 @@
                 <span class="arch-dir">agent/</span>
                 <span class="arch-port">:8001</span>
               </div>
-              <div class="arch-tech">FastAPI · Оркестратор агента</div>
+              <div class="arch-tech">FastAPI · Оркестратор + Whisper</div>
               <ul class="arch-list">
-                <li>Понимание намерения и объяснения</li>
-                <li>Расчёт прогноза на <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">Decimal</code></li>
-                <li>Контроль подтверждения <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">confirm()</code></li>
+                <li>Локальный <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">faster-whisper</code> (🎤 голос)</li>
+                <li>Прогноз на <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">Decimal</code> (плановые + история)</li>
+                <li>Двухэтапный <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">confirm()</code> + SMS OTP</li>
               </ul>
-              <div class="arch-llm-pill">Ollama · qwen2.5:7b-instruct (локально)</div>
+              <div class="arch-llm-pill">Локальная LLM в Ollama (без облака)</div>
             </article>
 
             <div class="arch-arrow" aria-hidden="true">
@@ -1992,9 +1993,9 @@
               </div>
               <div class="arch-tech">FastAPI · Эмулятор ДБО</div>
               <ul class="arch-list">
-                <li>Счета, выписки, контрагенты</li>
-                <li>Черновики и <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">POST /sign</code></li>
-                <li>Симуляция сбоев для жюри</li>
+                <li>Счета, выписки и плановые платежи</li>
+                <li>Черновики, <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">/otp</code> и <code style="font-family:var(--font-mono);font-weight:700;color:#0f3b45;">POST /sign</code></li>
+                <li>Симуляция сбоев для «Режима жюри»</li>
               </ul>
             </article>
           </div>
@@ -2053,16 +2054,16 @@
               <article class="card-glass s4-pillar">
                 <div class="s4-icon" aria-hidden="true">🔒</div>
                 <div>
-                  <h3>100% локальная LLM</h3>
-                  <p>Модель <code>qwen2.5:7b-instruct</code> в Ollama работает внутри контура. Никаких внешних API — банковские данные не покидают периметр.</p>
+                  <h3>100% локально: LLM + Whisper</h3>
+                  <p>Модель в Ollama и распознавание речи <code>faster-whisper</code> работают внутри контура. Данные и аудио не покидают периметр и не сохраняются.</p>
                 </div>
               </article>
 
               <article class="card-glass s4-pillar">
                 <div class="s4-icon" aria-hidden="true">✋</div>
                 <div>
-                  <h3>Подпись только после шторки</h3>
-                  <p><code>POST /sign</code> вызывается строго из <code>confirm(approved=True)</code>. Защита от двойного клика; отмена или новое сообщение сбрасывают черновик.</p>
+                  <h3>Шторка проверки + SMS-код</h3>
+                  <p><code>POST /sign</code> вызывается только после шторки «Проверьте платёж» и ввода 6-значного SMS-кода (3 попытки, таймер, защита от двойного клика).</p>
                 </div>
               </article>
 
@@ -2070,7 +2071,7 @@
                 <div class="s4-icon" aria-hidden="true">📜</div>
                 <div>
                   <h3>Сквозной аудит с X-Request-ID</h3>
-                  <p>Все решения «да/нет» и вызовы API пишутся в <code>logs/audit.jsonl</code> и отображаются в «Журнале действий агента» с цветовой подсветкой.</p>
+                  <p>Все решения, SMS-шаги, голос и вызовы API пишутся в <code>logs/audit.jsonl</code> и видны в «Журнале действий агента» в реальном времени.</p>
                 </div>
               </article>
             </div>
@@ -2086,24 +2087,24 @@
                 <div class="ds-fields">
                   <div>
                     <div class="ds-field-label">Получатель</div>
-                    <div class="ds-field-val">ООО «Гамма»</div>
+                    <div class="ds-field-val">ООО Гамма</div>
                   </div>
                   <div>
                     <div class="ds-field-label">УНП получателя</div>
-                    <div class="ds-field-val">192345678</div>
+                    <div class="ds-field-val">200000103</div>
                   </div>
                   <div>
                     <div class="ds-field-label">Счёт списания</div>
-                    <div class="ds-field-val">BY20 … 4812</div>
+                    <div class="ds-field-val">BY02 … 0010</div>
                   </div>
                   <div>
-                    <div class="ds-field-label">Основание</div>
-                    <div class="ds-field-val">Платёж №1042</div>
+                    <div class="ds-field-label">На основе платежа</div>
+                    <div class="ds-field-val">№ 20095197</div>
                   </div>
                 </div>
                 <div class="ds-warn">⚠️ Счёт получателя отличается от справочника — проверьте перед подписью</div>
                 <div class="ds-actions">
-                  <div class="ds-btn-ok">Подписать и отправить</div>
+                  <div class="ds-btn-ok">Подписать → SMS-код</div>
                   <div class="ds-btn-cancel">Отмена</div>
                 </div>
               </div>
@@ -2115,8 +2116,8 @@
                   <span>X-Request-ID: req-9f2a</span>
                 </div>
                 <div class="audit-row">
-                  <span class="audit-tag">confirmation_granted</span>
-                  <span>approved=true · user</span>
+                  <span class="audit-tag">otp_sent</span>
+                  <span>POST /otp · +375 33 ***-**-52</span>
                 </div>
                 <div class="audit-row">
                   <span class="audit-tag">payment_signed</span>
@@ -2164,15 +2165,23 @@
                   <span class="s5-step-name">🌐 Остатки по 2 счетам: 24 950 + 19 830 BYN</span>
                   <span class="basis-pill-sm pill-fact">ФАКТ из API</span>
                 </div>
-                <div class="s5-step-meta">GET /clients/2000000020/balance · HTTP 200</div>
+                <div class="s5-step-meta">GET /accounts/…/balance · HTTP 200</div>
               </div>
 
               <div class="s5-step">
                 <div class="s5-step-top">
-                  <span class="s5-step-name">🧮 Прогноз списаний по среднему темпу</span>
+                  <span class="s5-step-name">📅 Плановые: аренда 2 500 + ФСЗН 1 840,30 BYN</span>
+                  <span class="basis-pill-sm pill-fact">ФАКТ из API</span>
+                </div>
+                <div class="s5-step-meta">GET /clients/2000000020/scheduled-payments · HTTP 200</div>
+              </div>
+
+              <div class="s5-step">
+                <div class="s5-step-top">
+                  <span class="s5-step-name">🧮 Прочие расходы — оценка по среднему темпу</span>
                   <span class="basis-pill-sm pill-assump">ДОПУЩЕНИЕ</span>
                 </div>
-                <div class="s5-step-meta">agent/forecast.py · Decimal · темп сохранится</div>
+                <div class="s5-step-meta">agent/forecast.py · Decimal · без двойного учёта аренды</div>
               </div>
 
               <div class="s5-step">
@@ -2192,15 +2201,15 @@
                 <span class="basis-pill pill-fact">ФАКТ из API</span>
                 <div class="basis-text">
                   Подтверждено банком
-                  <small>Остаток 44 780,00 BYN, номера документов, УНП и HTTP-статус.</small>
+                  <small>Остатки 44 780,00 BYN, плановые списания (аренда, ФСЗН), УНП и HTTP-статус.</small>
                 </div>
               </article>
 
               <article class="card basis-card b-assump">
                 <span class="basis-pill pill-assump">ДОПУЩЕНИЕ</span>
                 <div class="basis-text">
-                  Прогнозная гипотеза
-                  <small>Считаем, что средний темп списаний сохранится до конца месяца.</small>
+                  Прогнозная оценка
+                  <small>Прочие расходы оцениваем по среднему темпу истории (исключая уже учтённую аренду).</small>
                 </div>
               </article>
 
@@ -2246,31 +2255,31 @@
           <div class="s6-top-row">
             <article class="card demo-card">
               <div class="demo-card-head">
-                <span class="demo-id">S1</span>
-                <span class="demo-tag">Поиск + уточнение</span>
+                <span class="demo-id">S1 + 🎤</span>
+                <span class="demo-tag">Голос + поиск</span>
               </div>
               <h3>Последний платёж поставщику</h3>
-              <p>У ИП 3 поставщика — агент уточняет «Гамму» и находит платёж.</p>
+              <p>Запрос текстом или голосом (локальный Whisper) → уточнение «Гаммы» → поиск по API.</p>
               <div class="demo-result">✓ 6 750,80 BYN · ссылка на документ API</div>
             </article>
 
             <article class="card demo-card">
               <div class="demo-card-head">
                 <span class="demo-id">S2 + S3</span>
-                <span class="demo-tag warn">Подпись + аудит</span>
+                <span class="demo-tag warn">SMS-код + аудит</span>
               </div>
               <h3>Повтор платежа Гамме</h3>
-              <p>Черновик + жёлтое предупреждение «счёт ≠ справочник» → шторка подписи.</p>
-              <div class="demo-result">✓ «Принят банком» + запись в audit.jsonl</div>
+              <p>Черновик + предупреждение «счёт ≠ справочник» → шторка → 6-значный SMS-код.</p>
+              <div class="demo-result">✓ «Принят банком» + записи в audit.jsonl</div>
             </article>
 
             <article class="card demo-card">
               <div class="demo-card-head">
                 <span class="demo-id">S5</span>
-                <span class="demo-tag">Прогноз на Decimal</span>
+                <span class="demo-tag">Плановые + оценка</span>
               </div>
               <h3>«Хватит ли денег до конца месяца?»</h3>
-              <p>Считает по 2 счетам (44 780,00 BYN) и истории расходов.</p>
+              <p>Остаток 44 780 BYN − плановые (аренда, ФСЗН) − оценка прочих расходов на Decimal.</p>
               <div class="demo-result">✓ Бейджи: ФАКТ, ДОПУЩЕНИЕ, НЕТ ДАННЫХ</div>
             </article>
           </div>
@@ -2289,10 +2298,10 @@
             <article class="card demo-card">
               <div class="demo-card-head">
                 <span class="demo-id">S10</span>
-                <span class="demo-tag danger">Сбой HTTP 500</span>
+                <span class="demo-tag danger">Режим жюри · 500</span>
               </div>
-              <h3>Устойчивость к отказу банка</h3>
-              <p>В «Режиме жюри» ломаем <code style="font-family:var(--font-mono);font-weight:700;">/documents</code> (500) → понятный ответ без стектрейса.</p>
+              <h3>Устойчивость к сбою банка</h3>
+              <p>В «Режиме жюри» включаем сбой <code style="font-family:var(--font-mono);font-weight:700;">/documents</code> (500) → спокойный ответ без стектрейса.</p>
               <div class="demo-result">✓ Кнопка «Повторить» → платёж успешно найден</div>
             </article>
           </div>
@@ -2326,7 +2335,7 @@
                 <span class="role-badge">lead</span>
                 <div>
                   <h3>Ядро агента и контракты</h3>
-                  <p>Архитектура, <code style="font-family:var(--font-mono);font-weight:700;">contracts/</code>, оркестратор, локальная LLM и сценарии.</p>
+                  <p>Архитектура, <code style="font-family:var(--font-mono);font-weight:700;">contracts/</code>, оркестратор, локальные LLM и Whisper.</p>
                 </div>
               </article>
 
@@ -2334,7 +2343,7 @@
                 <span class="role-badge">backend</span>
                 <div>
                   <h3>Mock-банк, сбои и прогноз</h3>
-                  <p>API банка, симуляция отказов для жюри, математика остатков на <code style="font-family:var(--font-mono);font-weight:700;">Decimal</code>.</p>
+                  <p>API банка, <code style="font-family:var(--font-mono);font-weight:700;">/otp</code>, плановые платежи, сбои для жюри и расчёт на <code style="font-family:var(--font-mono);font-weight:700;">Decimal</code>.</p>
                 </div>
               </article>
 
@@ -2342,7 +2351,7 @@
                 <span class="role-badge">frontend</span>
                 <div>
                   <h3>Интерфейс, аудит и демо</h3>
-                  <p>Макет «СберБизнес», чат, шторка подписи, трасса шагов и журнал аудита.</p>
+                  <p>Макет «СберБизнес», чат с 🎤, шторки подписи и SMS-кода, трасса и журнал аудита.</p>
                 </div>
               </article>
             </div>
@@ -2361,8 +2370,8 @@
               <article class="card-glass step-card">
                 <span class="step-num">02</span>
                 <div>
-                  <h3>OAuth2, роли и подпись ЭЦП</h3>
-                  <p>Подключение боевой авторизации, лимитов доступа и криптоподписи (SMS / ЭЦП).</p>
+                  <h3>Боевой SMS-шлюз, OAuth2 и ЭЦП</h3>
+                  <p>Подключение реального SMS-шлюза вместо демо-push, ролей доступа и криптоподписи.</p>
                 </div>
               </article>
 
@@ -2370,7 +2379,7 @@
                 <span class="step-num">03</span>
                 <div>
                   <h3>Расширение сценариев для ИП</h3>
-                  <p>Налоги и ФСЗН, выставление счетов, проверка контрагентов и алерты о разрывах.</p>
+                  <p>График входящих оплат, выставление счетов, проверка контрагентов и алерты о разрывах.</p>
                 </div>
               </article>
             </div>
