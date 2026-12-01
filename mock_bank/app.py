@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -17,6 +19,8 @@ from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from contracts.bank import Attr
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "data" / "fixtures"
@@ -30,8 +34,14 @@ def _load(name: str):
 
 CLIENTS = {c["id"]: c for c in _load("clients.json")}
 COUNTERPARTIES: dict[str, list[dict]] = _load("counterparties.json")
-BALANCES: list[dict] = _load("balances.json")
+_BALANCES_INITIAL: list[dict] = _load("balances.json")  # исходные данные, не мутируются
+BALANCES: list[dict] = copy.deepcopy(_BALANCES_INITIAL)  # изменяемое состояние (списания в B-06)
 DOCUMENTS: dict[str, list[dict]] = _load("documents.json")
+
+
+def reset_state() -> None:
+    """Сбрасывает изменяемое состояние к исходным фикстурам (для /_admin/reset в B-07 и тестов)."""
+    BALANCES[:] = copy.deepcopy(_BALANCES_INITIAL)
 
 
 def api_error(request: Request, status: int, error: str, message: str) -> JSONResponse:
@@ -120,11 +130,17 @@ def check_client_access(request: Request, client_id: int) -> JSONResponse | None
     return None
 
 
+IBAN_RE = re.compile(r"BY\d{2}[A-Z0-9]{24}")  # контрольную сумму mod-97 не проверяем: счета в фикстурах синтетические
+
+
 def find_balance(request: Request, account_number: str) -> dict | JSONResponse:
     """Строка баланса счёта с учётом владельца (один счёт может быть у разных клиентов).
 
     Нет X-Client-Id — первая подходящая строка. Счёта нет вообще — 404, есть, но не у вызывающего — 403.
     """
+    if not IBAN_RE.fullmatch(account_number):
+        message = "Некорректный IBAN: нужно 28 символов (BY, 2 цифры, 24 символа A-Z и 0-9)"
+        return api_error(request, 400, "Bad Request", message)
     rows = [b for b in BALANCES if b["accountNumber"] == account_number]
     if not rows:
         return api_error(request, 404, "Not Found", f"Счёт {account_number} не найден")
@@ -158,9 +174,6 @@ def get_balance(account_number: str, request: Request):
     return find_balance(request, account_number)
 
 
-DOC_DATE_ATTR = "COMMON_COLUMNS_DOC_DATE"
-
-
 def client_documents(client_id: int) -> list[dict]:
     """Все документы клиента (фикстуры; в B-04 сюда добавляются созданные в памяти)."""
     return list(DOCUMENTS.get(str(client_id), []))
@@ -169,7 +182,7 @@ def client_documents(client_id: int) -> list[dict]:
 def doc_date(doc: dict) -> date | None:
     """Дата документа из атрибута COMMON_COLUMNS_DOC_DATE (DD.MM.YYYY) или None."""
     for attr in doc.get("attributes", []):
-        if attr["enumName"] == DOC_DATE_ATTR and attr.get("value"):
+        if attr["enumName"] == Attr.DOC_DATE and attr.get("value"):
             try:
                 return datetime.strptime(attr["value"], "%d.%m.%Y").date()
             except ValueError:
