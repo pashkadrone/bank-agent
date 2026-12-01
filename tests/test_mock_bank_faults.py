@@ -47,7 +47,7 @@ def test_empty_mode_returns_empty_list():
     add_fault(path_contains="/documents", mode="empty")
     r = bank.get(DOCS)
     assert r.status_code == 200 and r.json() == []
-    assert len(bank.get(DOCS).json()) == 6
+    assert len(bank.get(DOCS).json()) == 8
 
 
 def test_timeout_mode_returns_504():
@@ -105,7 +105,7 @@ def test_reset_clears_faults_documents_and_balances():
     add_fault(path_contains="/balance", times=5)
     assert bank.post("/_admin/reset").status_code == 200
     assert bank.get("/_admin/faults").json() == []
-    assert len(bank.get(DOCS).json()) == 6
+    assert len(bank.get(DOCS).json()) == 8
     balance = bank.get(f"/api/v1/accounts/{account}/balance", headers={"X-Client-Id": "2000000020"})
     assert balance.json()["balance"] == "24950.00"
 

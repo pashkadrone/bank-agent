@@ -25,7 +25,7 @@ def test_get_client_and_documents(audit_file):
     bank = make_client()
     assert bank.get_client().unp == "791006979"
     docs = bank.get_documents()
-    assert len(docs) == 6
+    assert len(docs) == 8  # 6 ноябрьских + 2 синтетических октябрьских (B-18)
     assert bank.last_call is not None
     assert bank.last_call.status == 200
     assert bank.last_call.source == "GET /api/v1/clients/2000000020/documents"

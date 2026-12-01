@@ -38,7 +38,7 @@ def test_created_draft_is_visible_with_status_filter():
     assert docs[0]["isFavorite"] is False
     date_attr = next(a for a in docs[0]["attributes"] if a["enumName"] == "COMMON_COLUMNS_DOC_DATE")
     assert date_attr["value"] == "24.11.2026"
-    assert count_docs() == 7
+    assert count_docs() == 9
 
 
 def test_same_key_same_body_returns_same_id_without_new_doc():
@@ -47,7 +47,7 @@ def test_same_key_same_body_returns_same_id_without_new_doc():
     second = bank.post(URL, json=BODY, headers=headers)
     assert second.status_code == 201
     assert second.json() == first.json()
-    assert count_docs() == 7
+    assert count_docs() == 9
 
 
 def test_same_key_other_body_is_409():
@@ -56,13 +56,13 @@ def test_same_key_other_body_is_409():
     r = bank.post(URL, json={**BODY, "serviceType": "INTERNET_CLIENT"}, headers=headers)
     assert r.status_code == 409
     assert set(r.json()) == {"timestamp", "status", "error", "message", "path"}
-    assert count_docs() == 7
+    assert count_docs() == 9
 
 
 def test_bad_doc_type_and_service_type_are_400():
     assert bank.post(URL, json={**BODY, "docType": "XXX"}).status_code == 400
     assert bank.post(URL, json={**BODY, "serviceType": "FAX"}).status_code == 400
-    assert count_docs() == 6
+    assert count_docs() == 8
 
 
 def test_bad_json_body_is_400():
@@ -78,5 +78,5 @@ def test_foreign_and_unknown_client():
 def test_reset_state_removes_created_documents():
     bank.post(URL, json=BODY, headers={"X-Idempotency-Key": "key-3"})
     bank_app.reset_state()
-    assert count_docs() == 6
+    assert count_docs() == 8
     assert bank.post(URL, json=BODY, headers={"X-Idempotency-Key": "key-3"}).json()["id"] == 20099001

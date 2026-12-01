@@ -54,11 +54,24 @@ def _load(name: str):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+def _load_merged(name: str, synthetic_name: str) -> dict[str, list[dict]]:
+    """Фикстура организаторов + наложение синтетических записей (B-18, source=synthetic).
+
+    Файлы-наложения лежат отдельно, чтобы `tasks.py fixtures` не стирал добавленное.
+    """
+    data: dict[str, list[dict]] = _load(name)
+    for client_id, records in _load(synthetic_name).items():
+        data.setdefault(client_id, []).extend(records)
+    return data
+
+
 CLIENTS = {c["id"]: c for c in _load("clients.json")}
-COUNTERPARTIES: dict[str, list[dict]] = _load("counterparties.json")
+COUNTERPARTIES: dict[str, list[dict]] = _load_merged("counterparties.json", "synthetic_counterparties.json")
 _BALANCES_INITIAL: list[dict] = _load("balances.json")  # исходные данные, не мутируются
 BALANCES: list[dict] = copy.deepcopy(_BALANCES_INITIAL)  # изменяемое состояние (списания в B-06)
-_DOCUMENTS_INITIAL: dict[str, list[dict]] = _load("documents.json")  # исходные данные, не мутируются
+_DOCUMENTS_INITIAL: dict[str, list[dict]] = _load_merged(  # исходные данные, не мутируются
+    "documents.json", "synthetic_documents.json"
+)
 DOCUMENTS: dict[str, list[dict]] = copy.deepcopy(_DOCUMENTS_INITIAL)  # изменяемая копия (B-04..B-06)
 FIRST_DOC_ID = 20099001
 NEXT_DOC_ID = [FIRST_DOC_ID]  # счётчик id новых документов (список — чтобы менять без global)

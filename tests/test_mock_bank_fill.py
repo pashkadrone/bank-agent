@@ -144,6 +144,13 @@ def test_reset_keeps_initial_fixtures_untouched():
     initial = json.loads(
         (Path(__file__).resolve().parent.parent / "data" / "fixtures" / "documents.json").read_text(encoding="utf-8")
     )
+    synthetic = json.loads(
+        (Path(__file__).resolve().parent.parent / "data" / "fixtures" / "synthetic_documents.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    for client_id, docs in synthetic.items():  # B-18: к документам организаторов добавлены синтетические
+        initial.setdefault(client_id, []).extend(docs)
     assert bank_app._DOCUMENTS_INITIAL == initial
     bank_app.reset_state()
     assert bank_app.DOCUMENTS == initial

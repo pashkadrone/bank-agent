@@ -5,7 +5,9 @@
 2. Учитываются платежи: статус 17020 «Принят банком» или 17041 «Исполнен», валюта BYN (код 933 или «BYN»;
    если валюты в документе нет — считаем BYN, это допущение), есть сумма и дата документа <= today.
    Все документы в данных исходящие.
-3. avg_daily_outflow = сумма учтённых платежей / число дней от даты самого раннего платежа до today включительно.
+3. avg_daily_outflow = сумма учтённых платежей ТЕКУЩЕГО МЕСЯЦА (с 1-го числа месяца today по today) / число дней от даты
+   самого раннего из них до today включительно. Платежи прошлых месяцев в средний расход не входят (так синтетические
+   октябрьские платежи из data/fixtures/synthetic_documents.json не меняют цифры ноября).
 4. days_left — число дней ПОСЛЕ today до конца месяца (today=24.11.2026 -> 6: 25..30 ноября).
 5. expected_outflow = avg_daily_outflow * days_left; projected_end_balance = total_balance - expected_outflow.
    enough, если projected >= 0, иначе not_enough.
@@ -209,6 +211,8 @@ def forecast(
         gaps.append("нет данных об остатке: у клиента нет счетов в BYN")
 
     payments, pay_assumptions, pay_gaps = select_payments(documents, today)
+    month_start = today.replace(day=1)
+    payments = [p for p in payments if p.date >= month_start]  # средний расход — только по текущему месяцу
     assumptions += pay_assumptions
     gaps += pay_gaps
     days_left = days_left_in_month(today)
@@ -276,6 +280,7 @@ def forecast(
     projected = total - expected
     facts.append(f"Платежей за период: {len(history)} на сумму {fmt(spent)} BYN.")
     facts.append(f"История: с {fmt_date(first)} по {fmt_date(today)} ({days_history} дн.).")
+    assumptions.append(f"Средний расход считаем по платежам текущего месяца (с {fmt_date(month_start)}).")
     assumptions.append(
         f"Средний расход в день = {fmt(spent)} / {days_history} = {fmt(avg)} BYN; "
         f"до конца месяца {days_left} дн., ожидаемые списания = {fmt(other_outflow)} BYN."
