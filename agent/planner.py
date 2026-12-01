@@ -259,11 +259,13 @@ def _parse(content: str) -> tuple[Plan | None, list[str]]:
 def make_plan(message: str, counterparties: Sequence[str], llm: LLMClient) -> tuple[Plan | None, list[str]]:
     """План от модели, прошедший validate_plan, либо (None, причины). Никогда не бросает исключений."""
     try:
-        schema_format = {"type": "json_schema", "json_schema": {"name": "plan", "schema": _SCHEMA}}
+        # Обычный JSON-режим: со строгой схемой qwen терял шаги (проверено вживую: «найди … и скажи, хватит ли» → 1 шаг).
+        # Безопасность не страдает — любой план всё равно проходит validate_plan. Схема — запасной вариант.
         try:
-            content = _complete(llm, message, counterparties, schema_format)
-        except (openai.BadRequestError, openai.UnprocessableEntityError):
             content = _complete(llm, message, counterparties, {"type": "json_object"})
+        except (openai.BadRequestError, openai.UnprocessableEntityError):
+            schema_format = {"type": "json_schema", "json_schema": {"name": "plan", "schema": _SCHEMA}}
+            content = _complete(llm, message, counterparties, schema_format)
         plan, errors = _parse(content)
         if plan is None:
             return None, errors

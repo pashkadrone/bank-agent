@@ -228,6 +228,14 @@ def _create_draft(
     fill_title: str,
 ) -> AgentResponse:
     """Общий хвост repeat и new_payment: create → patch → PaymentDraft → «подтвердите». Подписи здесь нет."""
+    from agent.injection import instruction_reason
+
+    for label, text in (("Назначение платежа", purpose), ("Название получателя", recipient_name)):
+        reason = instruction_reason(text)
+        if reason:  # D-014/B-22: текст из банка похож на команду для ИИ — показываем, но не выполняем
+            note = f"{label} похоже на команду ({reason}) — агент его не выполняет, проверьте реквизиты."
+            warnings = [*warnings, note]
+            trace.add(StepKind.VALIDATION, f"{label} похоже на команду", f"{reason}: «{text[:120]}»", Basis.GAP)
     document_id = bank.create_document()
     trace.add(StepKind.API_CALL, "Создал черновик платежа", f"документ {document_id}", call=bank.last_call)
     attrs: dict[str, str | None] = {

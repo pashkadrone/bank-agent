@@ -54,6 +54,8 @@ CAPABILITY_EXAMPLES = [
 ]
 MAX_MESSAGE_LEN = 1000
 PAYMENT_AND_FIND = {IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT, IntentType.FIND_PAYMENT}
+# Намерения, для которых план не строим: ответы на черновик/объяснение.
+NOT_PLANNED = {IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.EXPLAIN}
 READ_ONLY_INTENTS = {IntentType.FIND_PAYMENT, IntentType.BALANCE, IntentType.FORECAST}
 RETRY_PHRASES = {"повторить", "повтори попытку", "повторить попытку", "попробуй еще раз", "попробовать еще раз"}
 ALL_TIME_PHRASES = {"искать за все время", "найди за все время", "за все время", "поищи за все время"}
@@ -309,19 +311,67 @@ class BankAgent:
                 source=f"{ctx.cp_error.method} {ctx.cp_error.path}",
                 http_status=ctx.cp_error.status,
             )
-        try:
-            response = self._dispatch(state, bank, ctx, intent, trace, account_choice)
-        except BankError as err:
-            response = self._bank_error(state, intent, err, trace)
+        planned = None
+        if self._llm is not None and source != "context" and not carried and intent.type not in NOT_PLANNED:
+            planned = self._try_plan(state, bank, ctx, session_id, message, trace)
+        if planned is not None:
+            response = planned
+        else:
+            try:
+                response = self._dispatch(state, bank, ctx, intent, trace, account_choice)
+            except BankError as err:
+                response = self._bank_error(state, intent, err, trace)
+            response.trace = trace.steps
         if expired_note:
             response.text += f"\n\n{expired_note}"
 
         if bank.last_call is not None:
             response.request_id = bank.last_call.request_id
-        response.trace = trace.steps
-        state.last_trace = trace.steps
+        state.last_trace = response.trace
         state.last_response = response
         return response
+
+    def _try_plan(
+        self, state: SessionState, bank: BankClient, ctx: Context, session_id: str, message: str, trace: Trace
+    ) -> AgentResponse | None:
+        """D-014: составной запрос → план модели (закрытый список инструментов, проверка кодом) → шаги через _dispatch.
+        None — работаем старым путём (не составной запрос, план отклонён или из одного шага)."""
+        from agent.plan_executor import merge_responses, plan_to_intents, should_stop
+        from agent.planner import is_compound, make_plan
+
+        if not is_compound(message):
+            return None
+        plan, errors = make_plan(message, ctx.names, self._llm)  # type: ignore[arg-type]
+        if plan is None:
+            trace.add(
+                StepKind.DECISION,
+                "План модели отклонён — действую по обычному сценарию",
+                "; ".join(errors)[:500],
+                Basis.GAP,
+            )
+            return None
+        if len(plan.steps) < 2:
+            return None
+        parts: list[AgentResponse] = []
+        for step_intent in plan_to_intents(plan):
+            if step_intent.counterparty:
+                name = resolve_counterparty_text(step_intent.counterparty, ctx.names)
+                step_intent = step_intent.model_copy(update={"counterparty": name or step_intent.counterparty})
+            self._audit_intent(session_id, state.client_id, step_intent, "planner")
+            state.last_intent = step_intent
+            step_trace = Trace()
+            try:
+                part = self._dispatch(state, bank, ctx, step_intent, step_trace)
+            except BankError as err:
+                part = self._bank_error(state, step_intent, err, step_trace)
+            part.trace = step_trace.steps
+            parts.append(part)
+            if should_stop(part):
+                break
+        merged = merge_responses(parts, plan)
+        merged.trace = [*trace.steps, *merged.trace]
+        merged.trace = [t.model_copy(update={"n": i}) for i, t in enumerate(merged.trace, 1)]
+        return merged
 
     @staticmethod
     def _reject_message(message: str) -> AgentResponse | None:

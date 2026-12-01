@@ -164,11 +164,13 @@ def test_think_stripped_and_fence() -> None:
     assert plan.steps[0].tool == "balance"
 
 
-def test_fallback_to_json_object() -> None:
+def test_fallback_to_json_schema() -> None:
+    # L-18: сначала обычный JSON (со строгой схемой qwen терял шаги), схема — запасной вариант.
     llm, fake = _llm(_bad_request(), '{"steps":[{"tool":"forecast","args":{}}],"reason":"r"}')
     plan, errors = make_plan("Хватит ли денег и что с остатком", NAMES, llm)
     assert errors == [] and plan is not None
-    assert fake.calls[1]["response_format"] == {"type": "json_object"}
+    assert fake.calls[0]["response_format"] == {"type": "json_object"}
+    assert fake.calls[1]["response_format"]["type"] == "json_schema"
 
 
 def test_prompt_sees_only_message_and_truncated_names() -> None:
