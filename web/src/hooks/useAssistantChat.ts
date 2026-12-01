@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { api } from '../api'
-import type { AgentResponse, ResponseKind } from '../types'
+import type { DraftDecision } from '../components/DraftSheet'
+import type { AgentResponse, PaymentDraft, ResponseKind } from '../types'
 
 export interface ChatMessage {
   id: string
@@ -10,19 +11,27 @@ export interface ChatMessage {
   response?: AgentResponse
 }
 
+export interface PendingDraft {
+  messageId: string
+  draft: PaymentDraft
+}
+
 export interface AssistantChatState {
   messages: ChatMessage[]
   busy: boolean
-  decided: Set<string>
+  pendingDraft: PendingDraft | null
+  decisions: Record<string, DraftDecision>
   send: (text: string) => void
-  decide: (draftId: string, approved: boolean) => void
+  decide: (messageId: string, draftId: string, approved: boolean) => void
+  explain: () => void
 }
 
 export function useAssistantChat(clientId: number): AssistantChatState {
   const [sessionId] = useState(() => crypto.randomUUID())
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
-  const [decided, setDecided] = useState<Set<string>>(() => new Set())
+  const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null)
+  const [decisions, setDecisions] = useState<Record<string, DraftDecision>>({})
   const busyRef = useRef(false)
   const decidedRef = useRef<Set<string>>(new Set())
 
@@ -37,16 +46,20 @@ export function useAssistantChat(clientId: number): AssistantChatState {
 
     try {
       const resp = await call()
+      const assistantMsgId = crypto.randomUUID()
       setMessages((prev) => [
         ...prev,
         {
-          id: crypto.randomUUID(),
+          id: assistantMsgId,
           role: 'assistant',
           text: resp.text,
           kind: resp.kind,
           response: resp,
         },
       ])
+      if (resp.kind === 'confirmation_required' && resp.draft) {
+        setPendingDraft({ messageId: assistantMsgId, draft: resp.draft })
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -73,16 +86,20 @@ export function useAssistantChat(clientId: number): AssistantChatState {
   )
 
   const decide = useCallback(
-    (draftId: string, approved: boolean) => {
-      if (decidedRef.current.has(draftId) || busyRef.current) return // защита от двойного нажатия
-      const next = new Set(decidedRef.current)
-      next.add(draftId)
-      decidedRef.current = next
-      setDecided(next)
+    (messageId: string, draftId: string, approved: boolean) => {
+      if (decidedRef.current.has(messageId) || busyRef.current) return // защита от двойного нажатия
+      decidedRef.current.add(messageId)
+      setPendingDraft((current) => (current?.messageId === messageId ? null : current))
+      setDecisions((prev) => ({ ...prev, [messageId]: approved ? 'approved' : 'cancelled' }))
       void run(null, () => api.confirm(sessionId, draftId, approved))
     },
     [run, sessionId],
   )
 
-  return { messages, busy, decided, send, decide }
+  const explain = useCallback(() => {
+    if (busyRef.current) return
+    void run('Почему ты так решил?', () => api.explain(sessionId))
+  }, [run, sessionId])
+
+  return { messages, busy, pendingDraft, decisions, send, decide, explain }
 }

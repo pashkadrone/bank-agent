@@ -1,7 +1,9 @@
-// Экран чата с AI-помощником (задача F-03).
+// Экран чата с AI-помощником (задачи F-03, F-04, F-05).
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { DraftCard } from '../components/DraftCard'
+import { DraftSheet } from '../components/DraftSheet'
+import { TraceView } from '../components/TraceView'
 import type { AssistantChatState } from '../hooks/useAssistantChat'
 
 const QUICK_EXAMPLES = [
@@ -29,6 +31,14 @@ export function AssistantScreen({ chat, onBack }: Props) {
     if (!text || chat.busy) return
     setInput('')
     chat.send(text)
+  }
+
+  let lastAssistantIndex = -1
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    if (chat.messages[i].role === 'assistant' && chat.messages[i].response) {
+      lastAssistantIndex = i
+      break
+    }
   }
 
   return (
@@ -59,11 +69,13 @@ export function AssistantScreen({ chat, onBack }: Props) {
           </div>
         )}
 
-        {chat.messages.map((m) => {
+        {chat.messages.map((m, index) => {
           const kind = m.kind ?? m.response?.kind
           const isClarification = m.role === 'assistant' && kind === 'clarification'
           const isError = m.role === 'assistant' && kind === 'error'
           const suggestions = m.response?.suggestions ?? []
+          const trace = m.response?.trace ?? []
+          const showExplainChip = index === lastAssistantIndex
 
           return (
             <div key={m.id} className={`msg ${m.role}`}>
@@ -94,12 +106,13 @@ export function AssistantScreen({ chat, onBack }: Props) {
               {m.response?.draft && (
                 <DraftCard
                   draft={m.response.draft}
-                  disabled={chat.decided.has(m.response.draft.draft_id)}
-                  onDecision={(ok) => chat.decide(m.response!.draft!.draft_id, ok)}
+                  decision={chat.decisions[m.id]}
                 />
               )}
 
-              {suggestions.length > 0 && (
+              {trace.length > 0 && <TraceView trace={trace} />}
+
+              {(suggestions.length > 0 || showExplainChip) && (
                 <div className="suggestions-row" aria-label="Подсказки">
                   {suggestions.map((suggestion) => (
                     <button
@@ -112,6 +125,16 @@ export function AssistantScreen({ chat, onBack }: Props) {
                       {suggestion}
                     </button>
                   ))}
+                  {showExplainChip && (
+                    <button
+                      type="button"
+                      className="suggestion-chip explain-chip"
+                      disabled={chat.busy}
+                      onClick={() => chat.explain()}
+                    >
+                      Почему ты так решил?
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -161,6 +184,17 @@ export function AssistantScreen({ chat, onBack }: Props) {
           Отправить
         </button>
       </div>
+
+      <DraftSheet
+        draft={chat.pendingDraft?.draft ?? null}
+        draftKey={chat.pendingDraft?.messageId ?? null}
+        busy={chat.busy}
+        onDecision={(approved) => {
+          if (chat.pendingDraft) {
+            chat.decide(chat.pendingDraft.messageId, chat.pendingDraft.draft.draft_id, approved)
+          }
+        }}
+      />
     </section>
   )
 }
