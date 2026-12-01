@@ -31,6 +31,7 @@ from contracts.bank import (
     CreateDocumentResponse,
     DocAttribute,
     PatchDocumentRequest,
+    SignRequest,
     StatusId,
 )
 
@@ -53,6 +54,8 @@ DOCUMENTS: dict[str, list[dict]] = copy.deepcopy(_DOCUMENTS_INITIAL)  # изме
 FIRST_DOC_ID = 20099001
 NEXT_DOC_ID = [FIRST_DOC_ID]  # счётчик id новых документов (список — чтобы менять без global)
 IDEMPOTENCY: dict[tuple[int, str], tuple[dict, int]] = {}  # (клиент, ключ) -> (тело запроса, id документа)
+SIGN_IDEMPOTENCY: dict[tuple[int, int, str], tuple[dict, dict]] = {}  # (клиент, документ, ключ) -> (тело, ответ)
+SIGN_CODE = "000000"  # D-005: код подтверждения OTP_SMS в симуляции
 DOC_TYPES = {"PAYDOCBY"}
 SERVICE_TYPES = {"MOBILE_CLIENT", "INTERNET_CLIENT"}
 
@@ -64,6 +67,7 @@ def reset_state() -> None:
     DOCUMENTS.update(copy.deepcopy(_DOCUMENTS_INITIAL))
     NEXT_DOC_ID[0] = FIRST_DOC_ID
     IDEMPOTENCY.clear()
+    SIGN_IDEMPOTENCY.clear()
 
 
 def api_error(request: Request, status: int, error: str, message: str) -> JSONResponse:
@@ -463,4 +467,98 @@ def patch_document(client_id: int, doc_id: int, body: PatchDocumentRequest, requ
     if body.isFavorite is not None:
         doc["isFavorite"] = body.isFavorite
     set_status(doc)
+    return doc
+
+
+# ---------- B-06: подпись документа ----------
+
+SIGNED_STATUSES = {StatusId.ACCEPTED.value, StatusId.EXECUTED.value}
+
+
+def doc_attr(doc: dict, name: str) -> str | None:
+    return next((a["value"] for a in doc["attributes"] if a["enumName"] == name), None)
+
+
+def unsigned_problem(request: Request, doc: dict) -> JSONResponse | None:
+    """409, если документ уже подписан или не готов к подписанию (с причиной)."""
+    status = doc["status"]
+    if status["id"] in SIGNED_STATUSES:
+        return api_error(request, 409, "Conflict", f"Документ уже подписан (статус «{status['name']}»)")
+    if status["id"] != StatusId.READY_TO_SIGN.value:
+        reason = status.get("businessDescription") or f"статус «{status['name']}»"
+        return api_error(request, 409, "Conflict", f"Документ не готов к подписанию: {reason}")
+    return None
+
+
+def check_signature(request: Request, body: SignRequest) -> JSONResponse | None:
+    if body.signType != "OTP_SMS":
+        message = f"Тип подписи {body.signType} в симуляции не поддерживается, используйте OTP_SMS"
+        return api_error(request, 422, "Unprocessable Entity", message)
+    if body.signature != SIGN_CODE:
+        return api_error(request, 422, "Unprocessable Entity", "Неверный код подтверждения")
+    return None
+
+
+def find_debit_row(client_id: int, account: str | None) -> dict | None:
+    return next((b for b in BALANCES if b["accountNumber"] == account and b["clientId"] == client_id), None)
+
+
+def withdraw(request: Request, client_id: int, doc: dict) -> JSONResponse | None:
+    """Списывает сумму документа с баланса счёта клиента; при ошибке (422) ничего не меняет."""
+    row = find_debit_row(client_id, doc_attr(doc, Attr.CUSTOMER_ACCOUNT))
+    if row is None:
+        return api_error(request, 422, "Unprocessable Entity", "Счёт списания не найден у клиента")
+    amount = Decimal(doc_attr(doc, Attr.AMOUNT) or "0")
+    rest = Decimal(row["balance"]) - amount
+    if rest < 0:
+        message = f"Недостаточно средств на счёте {row['accountNumber']}: остаток {row['balance']}, сумма {amount:.2f}"
+        return api_error(request, 422, "Unprocessable Entity", message)
+    row["balance"] = f"{rest:.2f}"
+    return None
+
+
+def accept_document(doc: dict) -> None:
+    """Статус «Принят банком» + дата приёма и референс АБС."""
+    sid = StatusId.ACCEPTED
+    doc["status"] = {
+        "id": sid.value,
+        "name": STATUS_NAMES[sid],
+        "businessDescription": None,
+        "iconName": "InProgress",
+        "statusColor": "#2B7DE9",
+    }
+    received = datetime.combine(today(), datetime.now().time()).strftime("%d.%m.%Y %H:%M:%S")
+    doc["attributes"] += [
+        {"enumName": Attr.DATE_RECEIVED, "value": received},
+        {"enumName": Attr.DOC_REFERENCE, "value": f"IFT00000{doc['id']}"},
+    ]
+
+
+@app.post("/api/v1/clients/{client_id}/documents/{doc_id}/sign")
+def sign_document(
+    client_id: int,
+    doc_id: int,
+    body: SignRequest,
+    request: Request,
+    idempotency_key: str | None = Header(None, alias="X-Idempotency-Key"),
+):
+    denied = check_client_access(request, client_id)
+    if denied:
+        return denied
+    doc = find_document(client_id, doc_id)
+    if doc is None:
+        return api_error(request, 404, "Not Found", f"Документ {doc_id} клиента {client_id} не найден")
+    request.state.audit = {"document_id": doc_id, "amount": doc_attr(doc, Attr.AMOUNT)}  # для аудита (B-08)
+    payload = body.model_dump()
+    saved = SIGN_IDEMPOTENCY.get((client_id, doc_id, idempotency_key or ""))
+    if idempotency_key and saved:
+        if saved[0] != payload:
+            return api_error(request, 409, "Conflict", "Ключ X-Idempotency-Key уже использован с другим телом запроса")
+        return copy.deepcopy(saved[1])
+    failed = unsigned_problem(request, doc) or check_signature(request, body) or withdraw(request, client_id, doc)
+    if failed:
+        return failed
+    accept_document(doc)
+    if idempotency_key:
+        SIGN_IDEMPOTENCY[(client_id, doc_id, idempotency_key)] = (payload, copy.deepcopy(doc))
     return doc
