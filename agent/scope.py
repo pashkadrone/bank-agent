@@ -48,6 +48,15 @@ _OFF = _compile(
     r"\bна (?:английск\w*|немецк\w*|французск\w*|испанск\w*|китайск\w*)",
 )
 
+# B-31: рынки, биржа, валюта, крипта, инвестиции. Команда («сделай прогноз…») не делает тему банковской.
+_OFF_MARKET = _compile(
+    r"\bрынк\w*|\bбирж\w*|\bакци(?:и|ям|ями|ях|й|онер\w*)\b|\bоблигаци\w*|\bкотировк\w*",
+    r"\bкурс\w*\s+(?:\w+\s+){0,2}(?:валют\w*|доллар\w*|евро|рубл\w*|юан\w*|бирж\w*|usd|eur|byn|rub)\b"
+    r"|\bобменн\w+ курс\w*|\bкурс\w* валют\w*|\bдоллар\w*",
+    r"\bкрипт\w*|\bбиткоин\w*|\bбиткойн\w*|\bэфириум\w*|\bbitcoin\b|\bethereum\b|\bbtc\b",
+    r"\bинвест\w*|\bтрейд\w*|\bброкер\w*|\bфорекс\b|\bforex\b",
+)
+
 # Сильные налоговые/юридические маркеры.
 _TAX_STRONG = _compile(
     r"\bусн\b|\bндс\b|\bнпд\b|\bпатент\w*|\bналогообложен\w*|\bвычет\w*|\bльгот\w*",
@@ -103,7 +112,7 @@ _PRODUCT = _compile(
 # Банковские слова.
 _BANK = _compile(
     r"\bплатеж\w*|\bоплат\w*|\bзаплат\w*|\bпереве\w+|\bперевод\w*|\bпополн\w*|\bсписан\w*|\bпоступлен\w*",
-    r"\bсчет\w*|\bсчета\b|\bостат\w+|\bбаланс\w*|\bхватит ли\b|\bпрогноз\w*|\bконтрагент\w*|\bполучател\w*",
+    r"\bсчет\w*|\bсчета\b|\bостат\w+|\bбаланс\w*|\bхватит ли\b|\bбанк\w*|\bконтрагент\w*|\bполучател\w*",
     r"\bсколько\s+(?:у меня\s+)?(?:осталось\s+)?(?:денег|средств)\b",
     r"\bвыписк\w*|\bчерновик\w*|\bподпис\w*|\bподтверд\w*|\bстатус\w*|\bреквизит\w*|\bунп\b|\biban\b",
     r"\bсмс\b|\bsms\b|\botp\b|\bодноразов\w+ код|\bкод\w* (?:подтверждени\w*|из смс|по смс)",
@@ -112,23 +121,46 @@ _BANK = _compile(
     r"\bошибк\w*|\bприложени\w*|\bкнопк\w*|\bкомисси\w*|\bлимит\w*|\bпоставщик\w*|\bдокумент\w*",
 )
 
+# B-31: «прогноз» — слабое банковское слово: считается банковским без off-маркера или при денежном контексте.
+_FORECAST_WORD = re.compile(r"\bпрогноз\w*")
+_MONEY_CONTEXT = re.compile(
+    r"\bостат\w+|\bденег\b|\bденьг\w*|\bсредств\w*|\bсчет\w*|\bбаланс\w*|\bконец\b|\bконц\w+|\bмесяц\w*|\bрасход\w*"
+    r"|\bпоступлен\w*|\bкассов\w*|\bхватит\b"
+)
+
+
+def has_money_context(text: str) -> bool:
+    """Есть ли в (нормализованной) фразе денежный контекст прогноза остатка."""
+    return bool(_MONEY_CONTEXT.search(text))
+
+
+def has_off_marker(message: str) -> bool:
+    """Есть ли явный «не банковский» маркер (рынок, биржа, курс, крипта, погода…)."""
+    text = _norm(message or "")
+    return _any(_OFF, text) or _any(_OFF_MARKET, text)
+
 
 def classify_scope(message: str) -> Scope | None:
     """Тема сообщения по быстрым правилам. None — не уверены (решит модель)."""
     text = _norm(message or "")
     if len(text) < 3:
         return None
-    off = _any(_OFF, text)
+    off_market = _any(_OFF_MARKET, text)
+    off = off_market or _any(_OFF, text)
     tax_strong = _any(_TAX_STRONG, text)
     tax_weak = _any(_TAX_WEAK, text)
     ip = _any(_IP, text)
     action = _any(_ACTION, text)
     product = _any(_PRODUCT, text)
     bank = _any(_BANK, text) or product
+    if _FORECAST_WORD.search(text) and (not off or has_money_context(text)):
+        bank = True
     tax_strong = tax_strong or (_any(_TAX_SOFT, text) and not product)
 
     # 1. Не про банк — только если рядом ничего «банковского»/налогового/советного.
     if off:
+        if off_market and not (bank or tax_strong or tax_weak or ip):
+            return "off_topic"
         return None if (bank or action or tax_strong or tax_weak or ip) else "off_topic"
 
     # 2. Налоги и право.
