@@ -1,17 +1,6 @@
 import { useState } from 'react'
-import type { Basis, StepKind, TraceStep } from '../types'
+import type { Basis, TraceStep } from '../types'
 import './TraceView.css'
-
-const KIND_ICON: Record<StepKind, string> = {
-  api_call: '🌐',
-  validation: '✔️',
-  calculation: '🧮',
-  decision: '💡',
-  clarify: '❓',
-  confirmation: '✋',
-  error: '⚠️',
-  intent: '🎯',
-}
 
 const BASIS_LABEL: Record<Basis, string> = {
   fact: 'ФАКТ из API',
@@ -44,7 +33,7 @@ export function TraceView({ trace }: { trace: TraceStep[] }) {
         onClick={() => setOpen((prev) => !prev)}
       >
         <span className="trace-toggle-label">
-          🔍 Как я это сделал · {trace.length} {pluralSteps(trace.length)}
+          Как я это сделал · {trace.length} {pluralSteps(trace.length)}
         </span>
         <span className="trace-toggle-chevron" aria-hidden="true">
           {open ? '▴' : '▾'}
@@ -62,8 +51,8 @@ export function TraceView({ trace }: { trace: TraceStep[] }) {
             return (
               <li key={`${step.n}-${index}`} className={`trace-step trace-step--${step.basis}`}>
                 <div className="trace-step-header">
-                  <span className="trace-step-icon" aria-hidden="true">
-                    {KIND_ICON[step.kind]}
+                  <span className="trace-step-num" aria-hidden="true">
+                    {step.n}
                   </span>
                   <strong className="trace-step-title">{step.title}</strong>
                 </div>

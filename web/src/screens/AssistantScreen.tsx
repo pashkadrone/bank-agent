@@ -1,4 +1,4 @@
-// Экран чата с AI-помощником (задачи F-03, F-04, F-05, F-13, F-14).
+// Экран чата поддержки банка «Помощник» (F-03, F-04, F-05, F-13, F-14).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { DraftCard } from '../components/DraftCard'
@@ -71,11 +71,8 @@ export function AssistantScreen({ chat, onBack }: Props) {
           ←
         </button>
         <div className="assistant-header-text">
-          <h1 className="assistant-title">AI-помощник</h1>
-          <div className="assistant-subtitle">
-            <span className="secure-dot" aria-hidden="true" />
-            <span>Работает в защищённом контуре банка</span>
-          </div>
+          <h1 className="assistant-title">Помощник</h1>
+          <div className="assistant-subtitle">Отвечаем по вашему счёту</div>
         </div>
       </header>
 
@@ -83,11 +80,22 @@ export function AssistantScreen({ chat, onBack }: Props) {
         {chat.messages.length === 0 && (
           <div className="chat-welcome">
             <div className="chat-welcome-icon" aria-hidden="true">
-              💬
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
             </div>
-            <div className="chat-welcome-title">Чем помочь по счетам ИП?</div>
+            <div className="chat-welcome-title">Чем помочь по счёту?</div>
             <div className="chat-welcome-text">
-              Найду прошлые платежи, подготовлю черновик перевода, проверю остатки и объясню каждый шаг.
+              Найдём прошлые платежи, подготовим черновик перевода, проверим остатки и покажем расчёт.
             </div>
           </div>
         )}
@@ -112,13 +120,39 @@ export function AssistantScreen({ chat, onBack }: Props) {
                 {m.role === 'assistant' ? (
                   <div className="bubble-assistant-body">
                     {isClarification && (
-                      <span className="bubble-kind-icon" aria-label="Требуется уточнение">
-                        ❓
+                      <span className="bubble-kind-icon bubble-kind-icon--info" aria-label="Требуется уточнение">
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.9c0 1.5-2.3 2-2.3 3.1" />
+                          <circle cx="12" cy="16.8" r="0.6" fill="currentColor" />
+                        </svg>
                       </span>
                     )}
                     {isError && (
-                      <span className="bubble-kind-icon" aria-label="Ошибка">
-                        ⚠️
+                      <span className="bubble-kind-icon bubble-kind-icon--error" aria-label="Ошибка">
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 8v5" />
+                          <circle cx="12" cy="16.3" r="0.6" fill="currentColor" />
+                        </svg>
                       </span>
                     )}
                     <div className="markdown-body">
@@ -167,14 +201,7 @@ export function AssistantScreen({ chat, onBack }: Props) {
 
         {chat.busy && (
           <div className="msg assistant" role="status" aria-live="polite">
-            <div className="bubble bubble-thinking">
-              <span>Помощник работает</span>
-              <span className="thinking-dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-            </div>
+            <div className="bubble bubble-thinking">Печатает…</div>
           </div>
         )}
 
@@ -208,7 +235,7 @@ export function AssistantScreen({ chat, onBack }: Props) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="Напишите запрос помощнику…"
+            placeholder="Напишите сообщение…"
             disabled={chat.busy}
           />
           <button type="button" className="btn-primary chat-send-btn" onClick={handleSend} disabled={chat.busy}>
@@ -225,12 +252,7 @@ export function AssistantScreen({ chat, onBack }: Props) {
             {!voiceError && voiceStatus?.startsWith('Распознаю') ? (
               <>
                 <span className="voice-transcribing-spinner" aria-hidden="true" />
-                <span>Распознаю</span>
-                <span className="thinking-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
+                <span>Распознаю…</span>
               </>
             ) : (
               (voiceError ?? voiceStatus)

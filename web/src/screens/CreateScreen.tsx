@@ -11,9 +11,9 @@ export function CreateScreen({ onOpenAssistant }: Props) {
 
       <div className="stub-card">
         <h2>Новый платёж</h2>
-        <p>Создать платёжное поручение можно через встроенного AI-помощника.</p>
+        <p>Создать платёжное поручение можно в чате «Помощник».</p>
         <button type="button" className="btn-primary" onClick={onOpenAssistant}>
-          Открыть AI-помощник
+          Открыть Помощник
         </button>
       </div>
     </section>

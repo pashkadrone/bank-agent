@@ -34,7 +34,7 @@ const SHEET_ACTIONS: readonly SheetAction[] = [
   { id: 'delete', label: 'Удалить', danger: true },
 ]
 
-const TOAST_MESSAGE = 'В демо недоступно — попросите AI-помощника'
+const TOAST_MESSAGE = 'В демо недоступно — напишите в «Помощник»'
 const TOAST_DURATION_MS = 3000
 
 function matchesFilter(doc: DocumentSummary, filter: FilterId): boolean {
