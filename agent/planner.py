@@ -17,7 +17,7 @@ import openai
 from pydantic import BaseModel, ValidationError
 
 from agent.intents import AMOUNT_RE, normalize_amount
-from agent.llm import LLMClient, _in_message
+from agent.llm import LLMClient, _in_message, chat_with_retry
 from agent.rules import match_counterparty
 
 ToolName = Literal["find_payment", "list_payments", "balance", "forecast", "repeat_payment", "new_payment"]
@@ -207,7 +207,9 @@ def _names_json(counterparties: Sequence[str]) -> str:
 
 
 def _complete(llm: LLMClient, message: str, counterparties: Sequence[str], response_format: dict[str, Any]) -> str:
-    resp = llm._client.chat.completions.create(  # noqa: SLF001 — тот же клиент, что у extract
+    resp = chat_with_retry(
+        llm._client,  # noqa: SLF001 — тот же клиент, что у extract
+        caller="planner",
         model=llm.model,
         temperature=0,
         messages=[

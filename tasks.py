@@ -14,7 +14,7 @@
   types       TypeScript-типы из API агента (агент должен быть запущен)
   llm         скачать локальную модель в Ollama
   whisper     скачать модель распознавания речи (голосовой ввод), один раз
-  reset-log   очистить logs/audit.jsonl
+  reset-log   очистить logs/audit.jsonl и logs/llm.jsonl
   demo-check  предполётная проверка демо: прогон S1–S15 по HTTP (сначала запусти dev --real в другом окне)
 
   --real      с настоящим агентом (LLM), иначе — заглушка FakeAgent. Пример: uv run tasks.py dev --real
@@ -204,6 +204,7 @@ def main() -> None:
         sys.exit(subprocess.call([sys.executable, "scripts/demo_check.py"], cwd=ROOT))
     elif cmd == "reset-log":
         (ROOT / "logs" / "audit.jsonl").unlink(missing_ok=True)
+        (ROOT / "logs" / "llm.jsonl").unlink(missing_ok=True)
         print("Журнал очищен.")
     else:
         print(__doc__)
