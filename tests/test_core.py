@@ -115,8 +115,8 @@ def test_balance(agent):
 
 
 def test_unknown_message(agent):
-    r = agent.handle("a", C20, "привет")
-    assert r.kind == ResponseKind.CLARIFICATION and r.suggestions
+    r = agent.handle("a", C20, "привет")  # D-015: без LLM консультант отвечает статьёй «Что умеет помощник»
+    assert r.kind == ResponseKind.ANSWER and "Я помогаю" in r.text and r.suggestions
 
 
 def test_confirm_without_draft_is_blocked(agent):

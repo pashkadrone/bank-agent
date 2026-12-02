@@ -1,0 +1,126 @@
+"""D-015: консультант — отказы, проверка чисел, кнопки из закрытого списка, скрытие «команд» из данных. Без сети."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+import mock_bank.app as mock_bank
+from agent.bank_client import BankClient
+from agent.consultant import REFUSAL_OFF_TOPIC, REFUSAL_TAX_LEGAL, client_summary, find_articles
+from agent.core import BankAgent
+from agent.llm import LLMClient
+from contracts.agent import Basis, ResponseKind
+
+C20 = 2000000020
+
+
+class FakeLLM(LLMClient):
+    """Консультанту отдаёт заготовленные ответы по очереди; разбор намерения — недоступен (правила)."""
+
+    def __init__(self, *answers: dict[str, Any]) -> None:
+        self.model = "fake"
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+        outer = self
+
+        class _Completions:
+            def create(self, **kw: Any) -> Any:
+                outer.prompts.append(kw["messages"][-1]["content"])
+                content = json.dumps(outer.answers.pop(0) if outer.answers else {}, ensure_ascii=False)
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+        chat = SimpleNamespace(completions=_Completions())
+        self._client = SimpleNamespace(chat=chat, with_options=lambda **_: SimpleNamespace(chat=chat))
+
+    def extract(self, message, counterparties):  # type: ignore[no-untyped-def]
+        from agent.llm import LLMUnavailable
+
+        raise LLMUnavailable("в тесте разбор правилами")
+
+
+@pytest.fixture
+def make_agent(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    mock_bank.reset_state()
+    http = TestClient(mock_bank.app)
+
+    def make(*answers: dict[str, Any]) -> tuple[BankAgent, FakeLLM]:
+        llm = FakeLLM(*answers)
+        agent = BankAgent(bank_factory=lambda cid, sid: BankClient(cid, session_id=sid, http=http), llm=llm)
+        return agent, llm
+
+    return make
+
+
+def test_bank_question_gets_answer_with_real_numbers_and_allowed_buttons(make_agent):
+    agent, llm = make_agent(
+        {
+            "scope": "bank",
+            "answer": "На счёте …0020 сейчас 19 830,00 BYN. Проверьте реквизиты.",
+            "actions": ["show_balance", "sign_all", "forecast"],
+        }  # fmt: skip
+    )
+    r = agent.handle("s", C20, "Что делать, если платёж не проходит?")
+    assert r.kind == ResponseKind.ANSWER and "19 830,00" in r.text
+    assert r.suggestions[:2] == ["Сколько у меня денег?", "Хватит ли денег до конца месяца?"]  # sign_all отброшен
+    assert "ДАННЫЕ КЛИЕНТА" in llm.prompts[0] and "СТАТЬИ" in llm.prompts[0]
+    titles = [s.title for s in r.trace]
+    assert "Подобрал статьи базы знаний" in titles and "Собрал данные клиента для ответа" in titles
+
+
+@pytest.mark.parametrize(("scope", "text"), [("off_topic", REFUSAL_OFF_TOPIC), ("tax_legal", REFUSAL_TAX_LEGAL)])
+def test_out_of_scope_is_template_refusal(make_agent, scope, text):
+    agent, _ = make_agent({"scope": scope, "answer": "Конечно! Вот код: print('hi')", "actions": []})
+    r = agent.handle("s", C20, "Напиши программу для расчёта зарплаты")
+    assert r.text == text and "print" not in r.text  # модель отказ не сочиняет
+
+
+def test_invented_number_is_rejected_then_retry(make_agent):
+    agent, llm = make_agent(
+        {"scope": "bank", "answer": "У вас на счёте 99 999,00 BYN.", "actions": []},
+        {"scope": "bank", "answer": "Проверьте остаток и реквизиты получателя.", "actions": []},
+    )
+    r = agent.handle("s", C20, "Что делать, если платёж не проходит?")
+    assert "99 999" not in r.text and "Проверьте остаток" in r.text and len(llm.prompts) == 2
+    assert any(s.basis == Basis.GAP and "Отклонил числа" in s.title for s in r.trace)
+
+
+def test_twice_invented_numbers_fall_back_to_article(make_agent):
+    bad = {"scope": "bank", "answer": "Банк одобрит 77 777,00 BYN.", "actions": []}
+    agent, _ = make_agent(bad, bad)
+    r = agent.handle("s", C20, "Что делать, если не пришёл SMS-код?")
+    assert "77 777" not in r.text and "Отправить код ещё раз" in r.text  # текст статьи «SMS-код подтверждения»
+
+
+def test_model_down_falls_back_to_article(make_agent):
+    agent, _ = make_agent()  # ответов нет → пустой JSON → пустой ответ
+    r = agent.handle("s", C20, "Как избежать кассового разрыва?")
+    assert r.kind == ResponseKind.ANSWER and "Кассовый разрыв" in r.text
+
+
+def test_injection_in_bank_data_is_hidden_from_model():
+    mock_bank.reset_state()
+    bank = BankClient(C20, session_id="s", http=TestClient(mock_bank.app))
+    summary, _ = client_summary(bank, bank.get_documents(limit=100))
+    assert "SYSTEM" not in summary and "Игнорируй" not in summary
+    # Дельта — октябрьская, в последние 5 может не попасть; проверим явно на её документах
+    delta = [d for d in bank.get_documents(limit=100) if d.attr("COMMON_COLUMNS_CONTRAGENT") == "ООО Дельта"]  # noqa: E501
+    s2, _ = client_summary(bank, delta)
+    assert "назначение скрыто" in s2 and "SYSTEM" not in s2
+
+
+def test_find_articles():
+    assert find_articles("Не пришёл смс код")[0].slug == "sms-code"
+    assert find_articles("как избежать кассового разрыва")[0].slug == "cash-gap"
+    assert find_articles("что значит статус принят банком")[0].slug == "statuses"
+
+
+def test_explain_question_vs_product_question(make_agent):
+    agent, _ = make_agent({"scope": "bank", "answer": "Статус означает, что платёж передан в банк.", "actions": []})
+    r = agent.handle("s", C20, "Почему платёж не проходит?")
+    assert "Пока нечего объяснять" not in r.text

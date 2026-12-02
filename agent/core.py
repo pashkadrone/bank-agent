@@ -21,7 +21,7 @@ from agent.errors import describe_failure, failure_text
 from agent.intents import Intent, IntentType
 from agent.llm import LLMClient
 from agent.nlu import parse_intent
-from agent.rules import resolve_counterparty_text
+from agent.rules import explain_request, resolve_counterparty_text
 from agent.validation import (
     CounterpartyMatch,
     CounterpartyOption,
@@ -54,6 +54,24 @@ CAPABILITY_EXAMPLES = [
 ]
 MAX_MESSAGE_LEN = 1000
 PAYMENT_AND_FIND = {IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT, IntentType.FIND_PAYMENT}
+
+
+def _banking_actions(message: str, names: list[str]) -> int:
+    """Сколько частей составной фразы правила узнают как банковское действие (для включения планировщика)."""
+    from agent.rules import match_counterparty, parse_rules
+
+    parts = re.split(r"(?<!\w)(?:и|потом|затем|а\s+также)(?!\w)|,\s*а(?!\w)|,", message, flags=re.IGNORECASE)
+    count = mentioned = 0
+    for part in parts:
+        intent = parse_rules(part.strip(), counterparties=names) if part.strip() else None
+        if intent is not None and intent.type not in (IntentType.UNKNOWN, IntentType.EXPLAIN):
+            count += 1
+        mentioned += match_counterparty(part, names) is not None  # только из справочника, не «как есть»
+    if count == 1 and mentioned >= 2:  # «Найди платёж Альфе и Бете»: одно действие на двух контрагентов
+        return 2
+    return count
+
+
 # Намерения, для которых план не строим: ответы на черновик/объяснение.
 NOT_PLANNED = {IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.EXPLAIN}
 READ_ONLY_INTENTS = {IntentType.FIND_PAYMENT, IntentType.BALANCE, IntentType.FORECAST}
@@ -205,6 +223,7 @@ class SessionState:
     lock: threading.Lock = field(default_factory=threading.Lock)  # сериализует confirm и снятие черновика
     retry_intent: Intent | None = None  # «повторяемый» запрос после ошибки банка (L-09)
     partial: PartialPayment | None = None  # новый платёж, ожидающий недостающих полей (L-07)
+    message: str = ""  # текущее сообщение пользователя (D-015: консультанту нужен сам вопрос)
     # D-011: SMS-подтверждение текущего черновика
     otp: OtpChallenge | None = None  # выданный код (без самого кода, кроме demo_code симуляции)
     otp_sends: int = 0  # сколько раз запрашивали код для этого черновика
@@ -248,6 +267,7 @@ class BankAgent:
         if rejected is not None:  # пустое / слишком длинное: банк не трогаем, состояние диалога не меняем
             return rejected
         state = self._state(session_id, client_id)
+        state.message = message
         bank = self._bank_factory(client_id, session_id)
         plain = _plain(message)
 
@@ -339,8 +359,8 @@ class BankAgent:
         from agent.plan_executor import merge_responses, plan_to_intents, should_stop
         from agent.planner import is_compound, make_plan
 
-        if not is_compound(message):
-            return None
+        if not is_compound(message) or _banking_actions(message, ctx.names) < 2:
+            return None  # D-015: план только когда правила видят ≥2 банковских действия, а не от одного «и»
         plan, errors = make_plan(message, ctx.names, self._llm)  # type: ignore[arg-type]
         if plan is None:
             trace.add(
@@ -797,6 +817,9 @@ class BankAgent:
         intent = parse_intent(
             message, counterparties=ctx.names, pending_draft=state.pending_draft is not None, llm=self._llm
         )
+        if intent.type == IntentType.EXPLAIN and not explain_request(plain):
+            # D-015: модель считает «что значит статус…?» просьбой объяснить решение — это вопрос консультанту
+            intent = Intent(type=IntentType.UNKNOWN, source=intent.source)
         if intent.type == IntentType.FIND_PAYMENT and not intent.counterparty and LIST_RE.search(plain):
             intent = intent.model_copy(update={"wants_list": True})
         if intent.type == IntentType.REPEAT_PAYMENT and not intent.counterparty and "этот" in plain:
@@ -886,9 +909,12 @@ class BankAgent:
                 suggestions=list(CAPABILITY_EXAMPLES),
             )
         if kind == IntentType.UNKNOWN:
-            trace.add(StepKind.CLARIFY, "Не понял запрос", "Не нашёл в сообщении знакомого действия.", Basis.GAP)
-            return AgentResponse(
-                kind=ResponseKind.CLARIFICATION, text=CAPABILITIES, suggestions=list(CAPABILITY_EXAMPLES)
+            # D-015: не команда — отвечает консультант (база знаний + данные клиента; отказ на чужие темы).
+            from agent.consultant import consult
+
+            trace.add(StepKind.INTENT, "Это вопрос, а не команда", "Отвечает консультант.", Basis.ASSUMPTION)
+            return consult(
+                state.message, bank, ctx.documents, self._llm, trace, state.pending_draft, list(CAPABILITY_EXAMPLES)
             )
         if kind == IntentType.FORECAST:
             from agent.forecast_scenario import forecast_answer  # внутри — чтобы не было циклического импорта
