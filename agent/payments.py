@@ -386,18 +386,26 @@ AMOUNT_EXAMPLES = ["500 BYN", "1 000 BYN", "5 000 BYN"]
 
 def continue_new_payment(awaiting: str | None, message: str, intent: Intent, names: list[str]) -> Intent | None:
     """Ответ на уточнение → NEW_PAYMENT с найденными полями. Другое явное намерение — None (платёж бросаем)."""
-    if intent.type == IntentType.NEW_PAYMENT:
-        return intent.model_copy(update={"source": "context"})
-    if intent.type != IntentType.UNKNOWN:
+    if intent.type not in (IntentType.NEW_PAYMENT, IntentType.UNKNOWN):
         return None
     text = message.strip()
-    if awaiting == "purpose":
+    if awaiting == "purpose" and intent.type == IntentType.UNKNOWN:
         return Intent(type=IntentType.NEW_PAYMENT, purpose=text, source="context")
     cleaned = _CURRENCY_NOISE_RE.sub(" ", text)
     parsed = parse_rules("переведи " + cleaned, counterparties=names) or Intent(type=IntentType.NEW_PAYMENT)
     counterparty = parsed.counterparty
     if awaiting != "counterparty" and counterparty and match_counterparty(cleaned, names) is None:
         counterparty = None  # «да», «ок» и прочий шум не считаем получателем, когда спрашивали другое
+    if intent.type == IntentType.NEW_PAYMENT:
+        return intent.model_copy(
+            update={
+                "counterparty": intent.counterparty or counterparty,
+                "amount": intent.amount if intent.amount is not None else parsed.amount,
+                "amount_text": intent.amount_text or parsed.amount_text,
+                "purpose": intent.purpose or parsed.purpose,
+                "source": "context",
+            }
+        )
     return parsed.model_copy(update={"type": IntentType.NEW_PAYMENT, "counterparty": counterparty, "source": "context"})
 
 

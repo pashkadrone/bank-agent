@@ -670,27 +670,18 @@ def remember(state: Any, message: str, response: Any) -> None:
     parts, cp = _classify(response, names)
     summary = summarize(response, names)
     turns = history_turns()
-    if turns <= 0:
-        state.router_history.clear()
-        mem.pop("last_counterparty", None)
-        mem.pop("last_action", None)
-    else:
-        state.router_history.append((message[:200], summary))
-        del state.router_history[:-turns]
-        if cp:
-            mem["last_counterparty"] = cp
-        mem["last_action"] = parts[-1][0]
-    asked = response.kind == ResponseKind.CLARIFICATION and turns > 0
+    state.router_history.append((message[:200], summary))
+    del state.router_history[:-turns]
+    if cp:
+        mem["last_counterparty"] = cp
+    mem["last_action"] = parts[-1][0]
+    asked = response.kind == ResponseKind.CLARIFICATION
     masked, state.router_masked = state.router_masked, None
     if not asked:
         state.router_question = None
         return
-    options = masked if masked is not None else _safe_options(response.suggestions[:MAX_OPTIONS])
-    question = (
-        response.text[:200]
-        if masked is not None
-        else _safe_question(response, names, cp or mem.get("last_counterparty"))
-    )
+    options = _safe_options(masked if masked is not None else response.suggestions)
+    question = _safe_question(response, names, cp or mem.get("last_counterparty"))
     state.router_question = (question, options)
 
 

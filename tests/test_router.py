@@ -761,3 +761,19 @@ def test_router_helpers_robust(monkeypatch):
     monkeypatch.setenv("ROUTER_TIMEOUT", "abc")
     assert router._timeout_from_env() == 25.0  # noqa: SLF001
     assert router._decimal("NaN") is None and router._decimal("Infinity") is None  # noqa: SLF001
+
+
+def test_continue_new_payment_supplements_missing_counterparty_from_llm(llm_mode, make_agent):
+    """Живой баг из handoff B-37: на «500 BYN ООО Бета» LLM-extract вернула NEW_PAYMENT с суммой 500 без контрагента —
+    continue_new_payment дополняет «ООО Бета» правилами."""
+    from agent.intents import Intent, IntentType
+
+    class PartialExtractLLM(FakeLLM):
+        def extract(self, message, counterparties):  # type: ignore[no-untyped-def]
+            return Intent(type=IntentType.NEW_PAYMENT, amount=Decimal("500"), amount_text="500 BYN", source="llm")
+
+    agent = make_agent(PartialExtractLLM())
+    agent.handle("s37i", C20, "Переведи денег")
+    second = agent.handle("s37i", C20, "500 BYN ООО Бета")
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert Decimal(second.draft.amount) == Decimal("500.00") and second.draft.recipient_name == "ООО Бета"
