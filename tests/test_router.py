@@ -85,18 +85,7 @@ def _titles(response) -> str:  # type: ignore[no-untyped-def]
 
 
 def test_planned_amount_dialogue(llm_mode, make_agent, http):
-    llm = FakeLLM(
-        router=[
-            {
-                "action": "ask_user",
-                "question": "Какую сумму перевести ООО Альфа?",
-                "options": [],
-                "amount_options_for": "ООО Альфа",
-                "reason": "сумма не названа",
-            },
-            _plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "scheduled"}}),
-        ]
-    )
+    llm = FakeLLM()
     agent = make_agent(llm)
     first = agent.handle("s", C20, "Переведи ООО Альфа")
     assert first.kind == ResponseKind.CLARIFICATION
@@ -104,27 +93,31 @@ def test_planned_amount_dialogue(llm_mode, make_agent, http):
     assert any(s.startswith("Как в прошлый раз:") for s in first.suggestions)
 
     second = agent.handle("s", C20, "плановый")
-    assert llm.router_calls == 1  # ответ на открытый вопрос о сумме разобрал старый код (B-33), модель не звали
+    assert llm.router_calls == 0  # простая команда и ответ на вопрос о сумме — правила (B-33), модель не звали
     assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
     assert Decimal(second.draft.amount) == Decimal("2500.00") and second.draft.recipient_name == "ООО Альфа"
     step = next(t for t in second.trace if t.title.startswith("Сумма взята из планового платежа"))
     assert step.basis == Basis.FACT and "2 500,00" in step.detail
+
+
+def test_planned_amount_model_ask_gets_buttons(llm_mode, make_agent):
+    """Вопрос о сумме от модели (составная фраза): кнопки с суммами подставляет код, модель их не видит."""
+    ask = {"action": "ask_user", "question": "Какую сумму перевести ООО Альфа?", "amount_options_for": "ООО Альфа"}
+    llm = FakeLLM(router=[ask])
+    first = make_agent(llm).handle("s", C20, "Скажи остаток и потом переведи ООО Альфа")
+    assert llm.router_calls == 1
+    assert any(s.startswith("Как в плановом: 2 500,00 BYN") for s in first.suggestions)
     assert any(t.basis == Basis.ASSUMPTION and t.title.startswith("Модель решила") for t in first.trace)
-    # модель не видела ни одной суммы из API
     assert "2 500" not in " ".join(llm.router_prompts) and "2500" not in " ".join(llm.router_prompts)
 
 
 def test_planned_amount_button_text_before_model(llm_mode, make_agent):
-    llm = FakeLLM(
-        router=[
-            {"action": "ask_user", "question": "Какую сумму перевести ООО Альфа?", "amount_options_for": "ООО Альфа"},
-        ]
-    )
+    llm = FakeLLM()
     agent = make_agent(llm)
     first = agent.handle("s", C20, "Переведи ООО Альфа")
     button = next(s for s in first.suggestions if s.startswith("Как в плановом"))
     second = agent.handle("s", C20, button)
-    assert llm.router_calls == 1 and second.draft is not None and second.draft.amount == "2500.00"
+    assert llm.router_calls == 0 and second.draft is not None and second.draft.amount == "2500.00"
 
 
 def test_amount_not_in_text_is_rejected(llm_mode, make_agent, http):
@@ -153,22 +146,22 @@ def test_garbage_falls_back_to_rules(llm_mode, make_agent):
 
 
 def test_yes_with_open_draft_does_not_call_model(llm_mode, make_agent, http):
-    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}})])
+    llm = FakeLLM()
     agent = make_agent(llm)
     draft = agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
     assert draft.kind == ResponseKind.CONFIRMATION_REQUIRED
-    assert llm.router_calls == 1
+    assert llm.router_calls == 0  # простой платёж — правила
     done = agent.handle("s", C20, "да")
-    assert llm.router_calls == 1  # «да» обработал старый код
+    assert llm.router_calls == 0  # «да» обработал старый код
     assert done.kind == ResponseKind.ANSWER and "Принят банком" in done.text
 
 
 def test_no_with_open_draft_does_not_call_model(llm_mode, make_agent):
-    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}})])
+    llm = FakeLLM()
     agent = make_agent(llm)
     agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
     r = agent.handle("s", C20, "нет")
-    assert llm.router_calls == 1 and "не отправлен" in r.text
+    assert llm.router_calls == 0 and "не отправлен" in r.text
 
 
 @pytest.mark.parametrize("tool", ["sign", "transfer", "confirm"])
@@ -266,7 +259,7 @@ def test_amount_from_without_data_asks(llm_mode, make_agent):
 
 def test_model_cannot_pass_amount_and_amount_from(llm_mode, make_agent):
     step = {"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 100, "amount_from": "scheduled"}}
-    r = make_agent(FakeLLM(router=[_plan(step)])).handle("s", C20, "Переведи ООО Альфа 100")
+    r = make_agent(FakeLLM(router=[_plan(step)])).handle("s", C20, "Узнай остаток и переведи ООО Альфа 100")
     assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)
 
 
@@ -375,18 +368,14 @@ def test_scheduled_list_goes_to_rules_not_model(llm_mode, make_agent):
 
 
 def test_question_with_open_draft_drops_draft_without_model(llm_mode, make_agent):
-    llm = FakeLLM(
-        router=[
-            _plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}}),
-            {"action": "ask_user", "question": "Какую сумму перевести ООО Гамма?", "amount_options_for": "ООО Гамма"},
-        ]
-    )
+    llm = FakeLLM()
     agent = make_agent(llm)
     draft = agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
     assert draft.kind == ResponseKind.CONFIRMATION_REQUIRED
     r = agent.handle("s", C20, "Сколько у меня денег?")
-    assert llm.router_calls == 1  # только первая команда; на вопрос при открытом черновике модель не звали (S4b)
+    assert llm.router_calls == 0  # ни команда, ни вопрос при открытом черновике модель не звали (S4b)
     assert r.kind == ResponseKind.ANSWER and "Всего на счетах" in r.text and r.draft is None
+    assert "не отправлен" in r.text
 
 
 @pytest.mark.parametrize(
@@ -408,3 +397,42 @@ def test_gamma_300_rubles_keeps_amount(llm_mode, make_agent):
     llm = FakeLLM()
     r = make_agent(llm).handle("s", C20, "Переведи Гамме 300 рублей")
     assert llm.router_calls == 0 and r.draft is not None and Decimal(r.draft.amount) == Decimal("300.00")
+
+
+def test_simple_payment_known_recipient_skips_model(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
+    assert llm.router_calls == 0 and r.draft is not None and Decimal(r.draft.amount) == Decimal("500.00")
+
+
+def test_negative_amount_text(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Переведи -500 Альфе")
+    assert llm.router_calls == 0 and r.draft is None and "больше нуля" in r.text
+
+
+def test_model_amount_from_with_number_in_compound_makes_no_wrong_draft(llm_mode, make_agent):
+    bad = _plan(
+        {"tool": "balance", "args": {}},
+        {"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "scheduled"}},
+    )
+    llm = FakeLLM(router=[bad])
+    r = make_agent(llm).handle("s", C20, "скажи сколько у меня денег и переведи альфа 25,34")
+    assert llm.router_calls == 1
+    assert not (r.draft and Decimal(r.draft.amount) == Decimal("2500.00"))
+
+
+def test_gamma_same_as_last_time_uses_last_payment(llm_mode, make_agent):
+    step = {"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}}
+    llm = FakeLLM(router=[_plan(step)])
+    r = make_agent(llm).handle("s", C20, "Заплати Гамме столько же, сколько в прошлый раз")
+    assert llm.router_calls == 1  # слова-ссылки → не простая команда, модель зовём
+    assert r.kind == ResponseKind.CONFIRMATION_REQUIRED and r.draft is not None
+    assert any(t.title.startswith("Сумма взята из данных банка") and t.basis == Basis.FACT for t in r.trace)
+
+
+def test_show_scheduled_payments_no_model(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Покажи плановые платежи")
+    assert llm.router_calls == 0
+    assert "планов" in r.text.lower()
