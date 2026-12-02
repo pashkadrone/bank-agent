@@ -1,5 +1,5 @@
 // Нижняя шторка подтверждения черновика платежа (задача F-04).
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { PaymentDraft } from '../types'
 import { formatMoney } from '../utils/format'
 import './DraftSheet.css'
@@ -11,12 +11,27 @@ interface Props {
   draftKey: string | null
   busy: boolean
   onDecision: (approved: boolean) => void
+  onClose?: () => void
 }
 
-export function DraftSheet({ draft, draftKey, busy, onDecision }: Props) {
+export function DraftSheet({ draft, draftKey, busy, onDecision, onClose }: Props) {
   const lockedKeyRef = useRef<string | null>(null)
 
-  if (!draft || !draftKey) return null
+  useEffect(() => {
+    if (!draft || !draftKey || !onClose) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !busy) {
+        onClose?.()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [draft, draftKey, busy, onClose])
+
+  if (!draft || !draftKey) {
+    lockedKeyRef.current = null
+    return null
+  }
 
   const activeDraft = draft
   const activeKey = draftKey
@@ -46,7 +61,14 @@ export function DraftSheet({ draft, draftKey, busy, onDecision }: Props) {
   ]
 
   return (
-    <div className="draft-sheet-backdrop">
+    <div
+      className="draft-sheet-backdrop"
+      onClick={(e) => {
+        if (!busy && e.target === e.currentTarget) {
+          onClose?.()
+        }
+      }}
+    >
       <div
         className="draft-sheet-panel"
         role="dialog"
@@ -55,9 +77,22 @@ export function DraftSheet({ draft, draftKey, busy, onDecision }: Props) {
       >
         <div className="draft-sheet-header">
           <div className="draft-sheet-handle" aria-hidden="true" />
-          <h2 id="draft-sheet-title" className="draft-sheet-title">
-            Проверьте платёж
-          </h2>
+          <div className="draft-sheet-header-row">
+            <h2 id="draft-sheet-title" className="draft-sheet-title">
+              Проверьте платёж
+            </h2>
+            {onClose && (
+              <button
+                type="button"
+                className="draft-sheet-close"
+                disabled={busy}
+                onClick={onClose}
+                aria-label="Свернуть окно проверки"
+              >
+                ✕
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="draft-sheet-body">

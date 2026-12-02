@@ -52,6 +52,8 @@ const QUICK_NAV_ITEMS: { tab: TabId; label: string }[] = [
 
 function stripMarkdown(raw: string): string {
   return raw
+    .replace(/\n*[ \t]*_Источник:[^\n]*_[ \t]*(?=\n|$)/g, ' ')
+    .replace(/,\s*референс\s+[A-Za-z0-9_-]+/gi, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')

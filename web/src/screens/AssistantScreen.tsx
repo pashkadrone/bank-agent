@@ -11,8 +11,31 @@ import { TraceView } from '../components/TraceView'
 import { VoiceRecorderButton } from '../components/VoiceRecorderButton'
 import type { AssistantChatState } from '../hooks/useAssistantChat'
 import type { ClientInfo } from '../types'
-import { shortClientName, sumByCurrency } from '../utils/format'
+import { formatMoney, shortClientName, sumByCurrency } from '../utils/format'
 import './AssistantScreen.css'
+
+function formatBubbleText(text: string, hasDraft: boolean): string {
+  let clean = text
+    .replace(/\n*[ \t]*_Источник:[^\n]*_[ \t]*(?=\n|$)/g, '')
+    .replace(/,\s*референс\s+[A-Za-z0-9_-]+/gi, '')
+    .trim()
+  if (hasDraft) {
+    clean = clean.replace(
+      /Черновик платежа подготовлен\. Подтвердите отправку\.[\s\S]*$/,
+      (block) => {
+        const extras = block
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => line.startsWith('⚠️') || line.startsWith('Платёж не отправлен:'))
+          .join('\n\n')
+        const intro =
+          'Черновик платежа подготовлен — нажмите на карточку ниже, чтобы проверить реквизиты и подписать.'
+        return extras ? `${intro}\n\n${extras}` : intro
+      },
+    )
+  }
+  return clean.trim()
+}
 
 const QUICK_EXAMPLES = [
   'Сколько у меня денег и покажи последние платежи',
@@ -172,6 +195,7 @@ interface Props {
 export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
   const [input, setInput] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [openDraftId, setOpenDraftId] = useState<string | null>(null)
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null)
   const [voiceError, setVoiceError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
@@ -422,7 +446,7 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
                       </span>
                     )}
                     <div className="markdown-body">
-                      <ReactMarkdown>{m.text}</ReactMarkdown>
+                      <ReactMarkdown>{formatBubbleText(m.text, Boolean(m.response?.draft))}</ReactMarkdown>
                     </div>
                   </div>
                 ) : (
@@ -434,10 +458,22 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
                 <DraftCard
                   draft={m.response.draft}
                   decision={chat.decisions[m.id]}
+                  disabled={chat.busy}
                   isActivePending={
                     chat.pendingDraft?.messageId === m.id ||
                     chat.pendingOtp?.messageId === m.id
                   }
+                  onOpen={
+                    chat.pendingDraft?.messageId === m.id && !chat.pendingOtp
+                      ? () => setOpenDraftId(m.id)
+                      : undefined
+                  }
+                  onRecreate={() => {
+                    const d = m.response!.draft!
+                    chat.send(
+                      `Переведи ${formatMoney(d.amount)} ${d.currency} ${d.recipient_name}`,
+                    )
+                  }}
                 />
               )}
 
@@ -584,12 +620,23 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
       />
 
       <DraftSheet
-        draft={chat.pendingDraft?.draft ?? null}
-        draftKey={chat.pendingDraft?.messageId ?? null}
+        draft={
+          chat.pendingDraft && openDraftId === chat.pendingDraft.messageId
+            ? chat.pendingDraft.draft
+            : null
+        }
+        draftKey={
+          chat.pendingDraft && openDraftId === chat.pendingDraft.messageId
+            ? chat.pendingDraft.messageId
+            : null
+        }
         busy={chat.busy}
+        onClose={() => setOpenDraftId(null)}
         onDecision={(approved) => {
-          if (chat.pendingDraft) {
-            chat.decide(chat.pendingDraft.messageId, chat.pendingDraft.draft, approved)
+          if (chat.pendingDraft && openDraftId === chat.pendingDraft.messageId) {
+            const target = chat.pendingDraft
+            setOpenDraftId(null)
+            chat.decide(target.messageId, target.draft, approved)
           }
         }}
       />

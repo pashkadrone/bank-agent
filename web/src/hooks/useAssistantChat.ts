@@ -39,6 +39,14 @@ const VALID_STEP_KINDS = new Set<StepKind>([
 
 const VALID_BASES = new Set<Basis>(['fact', 'assumption', 'gap', 'user'])
 
+function isPaymentSignedResponse(resp: AgentResponse): boolean {
+  if (resp.kind !== 'answer') return false
+  if (resp.trace?.some((s) => s.title === 'Подписал платёж' || s.source?.endsWith('/sign'))) {
+    return true
+  }
+  return resp.text.includes('Платёж подписан и передан в банк')
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -677,22 +685,67 @@ export function useAssistantChat(clientId: number): AssistantChatState {
           if (resp.kind === 'confirmation_required' && resp.draft) {
             updateThread(targetClientId, thread.id, (curr) => ({
               ...curr,
+              decisions: curr.pendingDraft
+                ? { ...curr.decisions, [curr.pendingDraft.messageId]: 'cancelled' }
+                : curr.decisions,
               pendingDraft: { messageId: msgId, draft: resp.draft! },
             }))
           } else if (resp.kind === 'otp_required' && resp.otp) {
-            updateThread(targetClientId, thread.id, (curr) =>
-              curr.pendingOtp
-                ? {
-                    ...curr,
-                    pendingOtp: {
-                      ...curr.pendingOtp,
-                      challenge: resp.otp!,
-                      errorText: resp.text,
-                      errorSeq: curr.pendingOtp.errorSeq + 1,
-                    },
-                  }
-                : curr,
-            )
+            updateThread(targetClientId, thread.id, (curr) => {
+              if (curr.pendingOtp) {
+                return {
+                  ...curr,
+                  pendingOtp: {
+                    ...curr.pendingOtp,
+                    challenge: resp.otp!,
+                    errorText: resp.text,
+                    errorSeq: curr.pendingOtp.errorSeq + 1,
+                  },
+                }
+              }
+              if (curr.pendingDraft) {
+                return {
+                  ...curr,
+                  pendingDraft: null,
+                  pendingOtp: {
+                    messageId: curr.pendingDraft.messageId,
+                    draft: curr.pendingDraft.draft,
+                    challenge: resp.otp!,
+                    errorText: null,
+                    errorSeq: 0,
+                    pushSeq: 1,
+                  },
+                }
+              }
+              return curr
+            })
+          } else {
+            updateThread(targetClientId, thread.id, (curr) => {
+              if (!curr.pendingDraft) return curr
+              const prevId = curr.pendingDraft.messageId
+              if (isPaymentSignedResponse(resp)) {
+                return {
+                  ...curr,
+                  pendingDraft: null,
+                  decisions: { ...curr.decisions, [prevId]: 'approved' },
+                }
+              }
+              const lower = resp.text.toLowerCase()
+              const expiredOrCancelled =
+                lower.includes('не подтвердили черновик') ||
+                lower.includes('платёж отменён') ||
+                lower.includes('платеж отменен') ||
+                lower.includes('не отправлен') ||
+                resp.kind === 'error'
+              if (expiredOrCancelled) {
+                return {
+                  ...curr,
+                  pendingDraft: null,
+                  decisions: { ...curr.decisions, [prevId]: 'cancelled' },
+                }
+              }
+              return curr
+            })
           }
         })
         .catch(() => appendOfflineError(targetClientId, thread.id))
@@ -739,7 +792,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
                 ...curr,
                 decisions: {
                   ...curr.decisions,
-                  [messageId]: resp.kind === 'error' ? 'cancelled' : 'approved',
+                  [messageId]: isPaymentSignedResponse(resp) ? 'approved' : 'cancelled',
                 },
               }))
             }
@@ -793,7 +846,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
             pendingOtp: null,
             decisions: {
               ...curr.decisions,
-              [currentOtp.messageId]: resp.kind === 'error' ? 'cancelled' : 'approved',
+              [currentOtp.messageId]: isPaymentSignedResponse(resp) ? 'approved' : 'cancelled',
             },
           }))
         })
@@ -849,7 +902,7 @@ export function useAssistantChat(clientId: number): AssistantChatState {
           pendingOtp: null,
           decisions: {
             ...curr.decisions,
-            [currentOtp.messageId]: resp.kind === 'error' ? 'cancelled' : 'approved',
+            [currentOtp.messageId]: isPaymentSignedResponse(resp) ? 'approved' : 'cancelled',
           },
         }))
       })

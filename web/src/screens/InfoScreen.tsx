@@ -1,10 +1,9 @@
-// Экран «Инфо»: навигация в «Журнал действий агента» (F-07) и «Режим жюри» (F-08).
+// Экран «Инфо»: навигация в «Журнал действий агента» (F-07).
 import { useEffect, useState } from 'react'
 import { AuditLogView } from '../components/AuditLogView'
-import { JuryModeView } from '../components/JuryModeView'
 import './InfoScreen.css'
 
-type InfoSubview = 'menu' | 'audit' | 'jury'
+type InfoSubview = 'menu' | 'audit'
 
 interface StubMenuItem {
   id: string
@@ -58,17 +57,13 @@ export function InfoScreen() {
     return <AuditLogView onBack={() => setSubview('menu')} />
   }
 
-  if (subview === 'jury') {
-    return <JuryModeView onBack={() => setSubview('menu')} />
-  }
-
   return (
     <section className="screen info-screen">
       <div className="screen-header">
         <h1 className="screen-title">Инфо</h1>
       </div>
 
-      <div className="info-section-label">Инструменты контроля и демо</div>
+      <div className="info-section-label">Инструменты контроля</div>
       <div className="info-card-list">
         <button
           type="button"
@@ -78,22 +73,6 @@ export function InfoScreen() {
           <span className="info-menu-card-body">
             <span className="info-menu-card-title">📋 Журнал действий агента</span>
             <span className="info-menu-card-subtitle">Аудит операций в реальном времени</span>
-          </span>
-          <span className="info-menu-chevron" aria-hidden="true">
-            ›
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="info-menu-card info-menu-card-featured"
-          onClick={() => setSubview('jury')}
-        >
-          <span className="info-menu-card-body">
-            <span className="info-menu-card-title">🧪 Режим жюри</span>
-            <span className="info-menu-card-subtitle">
-              Демо-сбои mock-банка для проверки устойчивости
-            </span>
           </span>
           <span className="info-menu-chevron" aria-hidden="true">
             ›

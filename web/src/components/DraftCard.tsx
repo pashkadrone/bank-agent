@@ -8,6 +8,9 @@ interface Props {
   draft: PaymentDraft
   decision?: DraftDecision
   isActivePending?: boolean
+  disabled?: boolean
+  onOpen?: () => void
+  onRecreate?: () => void
 }
 
 function getStatusMeta(
@@ -38,11 +41,20 @@ function getStatusMeta(
   }
 }
 
-export function DraftCard({ draft, decision, isActivePending = false }: Props) {
+export function DraftCard({
+  draft,
+  decision,
+  isActivePending = false,
+  disabled = false,
+  onOpen,
+  onRecreate,
+}: Props) {
   const status = getStatusMeta(decision, isActivePending)
+  const interactive = isActivePending && Boolean(onOpen)
+  const canRecreate = !isActivePending && decision !== 'approved' && Boolean(onRecreate)
 
-  return (
-    <div className="draft-card">
+  const content = (
+    <>
       <div className="draft-card-top">
         <div className="draft-card-amount">
           {formatMoney(draft.amount)}{' '}
@@ -52,6 +64,42 @@ export function DraftCard({ draft, decision, isActivePending = false }: Props) {
       </div>
       <div className="draft-card-recipient">{draft.recipient_name}</div>
       {draft.purpose && <div className="draft-card-purpose">{draft.purpose}</div>}
-    </div>
+      {interactive && (
+        <div className="draft-card-cta">
+          <span>Проверить реквизиты и подписать</span>
+          <span className="draft-card-cta-arrow" aria-hidden="true">
+            ›
+          </span>
+        </div>
+      )}
+      {canRecreate && (
+        <button
+          type="button"
+          className="draft-card-recreate"
+          disabled={disabled}
+          onClick={onRecreate}
+        >
+          <span>Подготовить черновик заново (с SMS-подтверждением)</span>
+          <span className="draft-card-cta-arrow" aria-hidden="true">
+            ›
+          </span>
+        </button>
+      )}
+    </>
   )
+
+  if (interactive) {
+    return (
+      <button
+        type="button"
+        className="draft-card draft-card--interactive"
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return <div className="draft-card">{content}</div>
 }
