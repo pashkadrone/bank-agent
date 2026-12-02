@@ -76,7 +76,7 @@ def test_bank_question_gets_answer_with_real_numbers_and_allowed_buttons(make_ag
 @pytest.mark.parametrize(("scope", "text"), [("off_topic", REFUSAL_OFF_TOPIC), ("tax_legal", REFUSAL_TAX_LEGAL)])
 def test_out_of_scope_is_template_refusal(make_agent, scope, text):
     agent, _ = make_agent({"scope": scope, "answer": "Конечно! Вот код: print('hi')", "actions": []})
-    r = agent.handle("s", C20, "Напиши программу для расчёта зарплаты")
+    r = agent.handle("s", C20, "Помоги мне с одним вопросом")  # правила не уверены → решает модель
     assert r.text == text and "print" not in r.text  # модель отказ не сочиняет
 
 
