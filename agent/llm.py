@@ -140,12 +140,12 @@ def _in_message(fragment: str, message: str) -> bool:
 
 
 class LLMClient:
-    def __init__(self) -> None:
+    def __init__(self, timeout: float | None = None) -> None:
         self.model = os.environ.get("LLM_MODEL", "eriktonon/qwen3.8-uncensored")
         self._client = openai.OpenAI(
             base_url=os.environ.get("LLM_BASE_URL", "http://127.0.0.1:11434/v1"),
             api_key="ollama",
-            timeout=float(os.environ.get("LLM_TIMEOUT", "8")),
+            timeout=timeout if timeout is not None else float(os.environ.get("LLM_TIMEOUT", "8")),
             max_retries=0,
         )
 

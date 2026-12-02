@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import threading
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -43,16 +44,24 @@ bank_factory: Callable[[int], BankClient] = _ui_bank
 _warmup: dict[str, str] = {"llm": "off", "whisper": "off"}
 
 
-def _warm_llm() -> None:
+WARMUP_TIMEOUT_S = 30.0  # первый запрос после перезагрузки бывает долгим; рабочий таймаут (8 с) не трогаем
+WARMUP_RETRY_PAUSE_S = 3.0
+
+
+def _warm_llm(retry_pause: float = WARMUP_RETRY_PAUSE_S) -> None:
     from agent.llm import LLMClient
 
     _warmup["llm"] = "warming"
-    try:
-        LLMClient().extract("привет", [])
-        _warmup["llm"] = "ready"
-    except Exception:  # noqa: BLE001 — прогрев не должен ронять сервер
-        log.exception("Прогрев LLM не удался")
-        _warmup["llm"] = "error"
+    for attempt in (1, 2):
+        try:
+            LLMClient(timeout=WARMUP_TIMEOUT_S).extract("привет", [])
+            _warmup["llm"] = "ready"
+            return
+        except Exception:  # noqa: BLE001 — прогрев не должен ронять сервер
+            log.exception("Прогрев LLM не удался (попытка %d из 2)", attempt)
+            if attempt == 1:
+                time.sleep(retry_pause)
+    _warmup["llm"] = "error"
 
 
 def _warm_whisper() -> None:

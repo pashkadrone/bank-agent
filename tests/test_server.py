@@ -99,3 +99,35 @@ def test_health_has_warmup() -> None:
     assert body["status"] == "ok" and "agent" in body
     assert set(body["warmup"]) == {"llm", "whisper"}
     assert body["warmup"]["llm"] == "off"  # AGENT=fake — LLM не прогреваем
+
+
+def _fake_llm(monkeypatch: pytest.MonkeyPatch, fail_times: int) -> list[float | None]:
+    import agent.llm as llm_mod
+
+    timeouts: list[float | None] = []
+
+    class FakeLLM:
+        def __init__(self, timeout: float | None = None) -> None:
+            timeouts.append(timeout)
+
+        def extract(self, message: str, names: list[str]) -> None:
+            if len(timeouts) <= fail_times:
+                raise TimeoutError("ReadTimeout")
+
+    monkeypatch.setattr(llm_mod, "LLMClient", FakeLLM)
+    monkeypatch.setattr(server.time, "sleep", lambda _s: None)
+    return timeouts
+
+
+def test_warmup_retry_then_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    timeouts = _fake_llm(monkeypatch, fail_times=1)
+    server._warm_llm()
+    assert server._warmup["llm"] == "ready"
+    assert timeouts == [30.0, 30.0]
+
+
+def test_warmup_two_failures_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    timeouts = _fake_llm(monkeypatch, fail_times=2)
+    server._warm_llm()
+    assert server._warmup["llm"] == "error"
+    assert timeouts == [30.0, 30.0]
