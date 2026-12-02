@@ -67,7 +67,6 @@ export default function App() {
             clients={clients}
             clientId={clientId}
             onSelectClient={setClientId}
-            onOpenAssistant={openAssistant}
           />
         )
       case 'documents':
@@ -85,6 +84,19 @@ export default function App() {
   return (
     <PhoneFrame>
       <main className="phone-content">{renderScreen()}</main>
+      {screen === 'home' && (
+        <button
+          type="button"
+          className="fab-assistant"
+          onClick={openAssistant}
+          aria-label="Открыть AI-помощник"
+        >
+          <span className="fab-assistant-pill">AI-помощник</span>
+          <span className="fab-assistant-circle" aria-hidden="true">
+            💬
+          </span>
+        </button>
+      )}
       <TabBar active={screen === 'assistant' ? null : screen} onSelect={handleSelectTab} />
     </PhoneFrame>
   )
