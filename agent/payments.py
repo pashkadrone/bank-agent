@@ -585,14 +585,14 @@ def _resolve_recipient(
     return None
 
 
-def _scheduled_for(bank: BankClient, recipient: CounterpartyOption) -> tuple[Decimal, date] | None:
-    """B-33: ближайший по дате плановый платёж этому контрагенту в BYN (сумма и срок — из API, не от LLM)."""
+def _scheduled_for(bank: BankClient, recipient: CounterpartyOption) -> tuple[Decimal, date, str] | None:
+    """B-33: ближайший по дате плановый платёж этому контрагенту в BYN: сумма, срок, назначение — из API, не от LLM."""
     try:
         records = bank.get_scheduled_payments(date_from=demo_today().isoformat())
     except BankError:
         return None
     norm = normalize_name(recipient.name)
-    found: list[tuple[date, str, Decimal]] = []
+    found: list[tuple[date, str, Decimal, str]] = []
     for rec in records:
         if rec.get("currency") != "BYN":
             continue
@@ -601,13 +601,14 @@ def _scheduled_for(bank: BankClient, recipient: CounterpartyOption) -> tuple[Dec
         ):
             continue
         try:
-            found.append((date.fromisoformat(rec["due_date"]), str(rec.get("id")), Decimal(str(rec["amount"]))))
+            due = date.fromisoformat(rec["due_date"])
+            found.append((due, str(rec.get("id")), Decimal(str(rec["amount"])), str(rec.get("purpose") or "").strip()))
         except (KeyError, ValueError, InvalidOperation):
             continue
     if not found:
         return None
-    due, _, amount = min(found, key=lambda r: (r[0], r[1]))
-    return (amount, due) if amount > 0 else None
+    due, _, amount, purpose = min(found, key=lambda r: (r[0], r[1]))
+    return (amount, due, purpose) if amount > 0 else None
 
 
 def _last_payment(agent: BankAgent, ctx: Context, recipient: CounterpartyOption) -> tuple[Decimal, date] | None:
@@ -634,6 +635,18 @@ def _amount_suggestions(
     return [*buttons, *AMOUNT_EXAMPLES]
 
 
+def _purpose_from_scheduled(p: PartialPayment, purpose: str, due: date, trace: Trace) -> None:
+    """Сумма из планового → и назначение из него же (если пользователь не назвал своё и текст не похож на команду).
+    Иначе назначение, как раньше, возьмёт _check_purpose из прошлого платежа."""
+    from agent.injection import looks_like_instruction
+
+    if p.purpose is not None or not purpose or looks_like_instruction(purpose):
+        return
+    p.purpose = purpose
+    p.purpose_note = f"Назначение взял из планового платежа со сроком {due.strftime('%d.%m.%Y')}, проверьте."
+    trace.add(StepKind.DECISION, "Предложил назначение из планового платежа", p.purpose_note, Basis.ASSUMPTION)
+
+
 def _amount_from_reference(
     agent: BankAgent, bank: BankClient, ctx: Context, p: PartialPayment, trace: Trace
 ) -> str | None:
@@ -646,6 +659,7 @@ def _amount_from_reference(
             return f"Планового платежа для {p.recipient.name} у вас нет."
         title = f"Сумма взята из планового платежа от {found[1].strftime('%d.%m')}"
         detail = f"Срок планового платежа {found[1].strftime('%d.%m.%Y')}: {format_money(found[0])}."
+        _purpose_from_scheduled(p, found[2], found[1], trace)
     else:
         found = _last_payment(agent, ctx, p.recipient)
         if found is None:
@@ -710,9 +724,11 @@ def _check_purpose(
     check = validate_purpose(p.purpose)
     if not check.ok:
         message = check.message or "Назначение указано неверно"
-        p.purpose = None
+        p.purpose, p.purpose_note = None, None
         trace.add(StepKind.VALIDATION, "Назначение не прошло проверку", message, Basis.USER)
         return _ask(agent, state, trace, "purpose", f"{message}.", [], "Попросил исправить назначение", message + ".")
+    if p.purpose_note:  # назначение подставил агент (из планового), допущение уже в трассе — не «от пользователя»
+        return None
     trace.add(StepKind.VALIDATION, "Назначение указано пользователем", f"«{p.purpose}»", Basis.USER)
     return None
 
