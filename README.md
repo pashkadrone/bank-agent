@@ -1,63 +1,142 @@
 # AI-агент для бизнес-банка ИП
 
-Прототип для хакатона. Предприниматель пишет в чат на естественном языке, а агент сам ходит в банковское API (симуляция),
-находит платежи, готовит черновик платежа, **ждёт явного подтверждения** перед отправкой, считает прогноз
-«хватит ли денег» и объясняет каждый свой шаг: что факт, что допущение, чего не хватило.
+Прототип для хакатона. Предприниматель пишет (или говорит) в чат, а агент ходит в API банка (симуляция): ищет платежи,
+повторяет их через черновик с подтверждением и SMS-кодом, считает прогноз «хватит ли денег», отвечает на вопросы о банке
+и объясняет каждое решение (факт, допущение, пробел, источник). Данные синтетические, LLM только локальная (Ollama).
 
-Все данные синтетические. LLM работает локально (Ollama), данные никуда не уходят.
+Для жюри: [JURY.md](JURY.md).
 
-## Быстрый старт
+## Архитектура
 
-Нужны (Windows и macOS): [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js 20+](https://nodejs.org), [Ollama](https://ollama.com) (только для настоящего агента).
-
-```bash
-git clone <url-репозитория> && cd bank-agent
-git checkout <твоя-ветка>      # lead / backend / frontend
-uv run tasks.py setup                     # зависимости
-uv run tasks.py check                     # линтер и тесты, должно быть зелёным
-uv run tasks.py dev                       # банк :8000 + агент :8001 + интерфейс http://localhost:5173 (с заглушкой агента)
+```
+web/ (React + Vite, :5173) ──/api──▶ agent/server.py (FastAPI, :8001) ──▶ agent/ (правила + LLM)
+                                              │                                │ HTTP
+                                              │                                ▼
+                                              │                     mock_bank/ (FastAPI, :8000)
+                                              ├──▶ Ollama (модель eriktonon/qwen3.8-uncensored, :11434)
+                                              ├──▶ faster-whisper (голосовой ввод)
+                                              └──▶ logs/audit.jsonl (журнал аудита)
 ```
 
-Настоящий агент (с LLM):
+## Требования
+
+- Python 3.12 (uv поставит сам), [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- Node.js 20+
+- [Ollama](https://ollama.com/download) (только для запуска с `--real`)
+- git
+
+Команды одинаковые на Windows и macOS: `uv run tasks.py <команда>`. Список команд: `uv run tasks.py help`.
+
+## Установка
+
 ```bash
-uv run tasks.py llm                       # один раз: скачать модель из LLM_MODEL (.env)
+git clone https://github.com/pashkadrone/bank-agent
+cd bank-agent
+```
+
+Зависимости Python и фронта:
+
+```bash
+uv run tasks.py setup
+```
+
+Локальная модель (нужен запущенный Ollama, ~6,5 ГБ):
+
+```bash
+uv run tasks.py llm
+```
+
+Модель распознавания речи (~0,5 ГБ, один раз; не запускай одновременно с первым `dev`):
+
+```bash
+uv run tasks.py whisper
+```
+
+Настройки: скопируй `.env.example` в `.env` (в git не попадает, `tasks.py` его читает сам).
+
+## Запуск
+
+Банк :8000 + агент :8001 + интерфейс http://localhost:5173, агент-заглушка без LLM:
+
+```bash
+uv run tasks.py dev
+```
+
+С настоящим агентом (LLM + Whisper):
+
+```bash
 uv run tasks.py dev --real
 ```
 
-Все команды одинаковые на Windows (PowerShell) и macOS — это `tasks.py`. Список: `uv run tasks.py help`.
-Настройки — в `.env` (скопируй `.env.example`). Если ноутбук слабый для LLM, в `.env` можно указать Ollama на маке лидера (`LLM_BASE_URL`).
+То же, но интерфейс доступен по сети через https (нужен для микрофона на телефоне; адрес `https://<IP компьютера>:5173`,
+предупреждение о самоподписанном сертификате: «Дополнительно» → «Перейти»):
 
-## Устройство
-
-```
-web/ (React) ──/api──▶ agent/server.py → agent/ (LLM + логика) ──HTTP──▶ mock_bank/ (FastAPI)
-                                   └──────────── logs/audit.jsonl ◀─────────┘
-contracts/ — общие модели: банк API, ответ агента, аудит
+```bash
+uv run tasks.py dev --real --lan
 ```
 
-| Папка | Что внутри | Владелец |
+Готовность агента: http://127.0.0.1:8001/api/health (`"llm":"ready"`, `"whisper":"ready"`). Первый ответ модели после
+загрузки может занять около 20 с. Остановить: Ctrl+C. Если порты заняты старым запуском, `dev` сообщит об этом.
+
+Включить SMS-код перед подписью (как в демо):
+
+```bash
+OTP_ENABLED=1 uv run tasks.py dev --real
+```
+
+### Переменные окружения
+
+Задаются в `.env` или в окружении (проверено по коду).
+
+| Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `contracts/` | Pydantic-модели: API банка, `AgentResponse` / `TraceStep`, аудит | lead |
-| `agent/` | Разбор запроса, цепочки, подтверждение, объяснения; `server.py` — HTTP API для фронта | lead (`forecast.py` — backend) |
-| `mock_bank/` | Имитация API банка по спецификациям, внедрение сбоев | backend |
-| `web/` | React: веб-макет приложения «СберБизнес» (образцы в `docs/design/`) + AI-помощник | frontend |
-| `data/raw` → `data/fixtures` | Данные организаторов → нормализованный JSON (`uv run tasks.py fixtures`) | — |
-| `docs/spec/` | ТЗ и спецификации API (из docx организаторов) | — |
-| `docs/tasks/` | ТЗ на каждого участника с проверками | lead |
-| `handoff/` | Состояние работы каждого — передача контекста между сессиями нейросетей | каждый свой |
+| `AGENT` | `fake` | `real` = настоящий агент (то же, что `--real`) |
+| `AGENT_LLM` | пусто | `off` — настоящий агент без LLM, только правила |
+| `LLM_MODEL` | `eriktonon/qwen3.8-uncensored` | модель Ollama (её же скачивает `tasks.py llm`) |
+| `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | адрес Ollama (можно другой компьютер в сети) |
+| `LLM_TIMEOUT` | `8` | таймаут запроса к LLM, секунды (у консультанта свой, 40 с) |
+| `OTP_ENABLED` | `0` | `1` — SMS-код перед подписью |
+| `WHISPER_MODEL` | `small` | модель Whisper (`base`, `small`, `large-v3-turbo`) |
+| `WHISPER_DEVICE` | `auto` | `cpu` — не использовать видеочип |
+| `WHISPER_PRELOAD` | `1` | `0` — не грузить Whisper при старте |
+| `DEMO_TODAY` | `2026-11-24` | «сегодня» для прогноза и банка |
+| `BANK_URL` | `http://127.0.0.1:8000` | адрес mock-банка для агента |
+| `AUDIT_LOG` | `logs/audit.jsonl` | файл журнала аудита |
+| `MOCK_FAULT_TIMEOUT` | `10` | длительность имитации тайм-аута банка, секунды |
+| `AGENT_URL` | `http://127.0.0.1:8001` | для `demo-check` |
 
-## Команда и процесс
+## Проверки
 
-| Роль | Ветка | Инструмент | ТЗ |
-|---|---|---|---|
-| lead — ядро агента, интеграция | `lead` | Claude Code | [docs/tasks/lead.md](docs/tasks/lead.md) |
-| backend — mock-банк, сбои, аудит, прогноз | `backend` | ChatGPT Codex | [docs/tasks/backend.md](docs/tasks/backend.md) |
-| frontend — интерфейс, тестирование, демо | `frontend` | Claude Code | [docs/tasks/frontend.md](docs/tasks/frontend.md) |
+Линтер, тесты Python, линтер и сборка фронта (перед пушем должно быть зелёным; при `OTP_ENABLED=1` в `.env` тесты
+ждут `0`, поставь его на время проверки):
 
-- План по часам: [docs/PLAN.md](docs/PLAN.md)
-- Правила для нейросетей: [AGENTS.md](AGENTS.md) (`CLAUDE.md` подключает его же)
-- Решения: [docs/decisions.md](docs/decisions.md) · Проблемы данных: [docs/data-issues.md](docs/data-issues.md)
-- Демо-сценарии: [docs/demo-scenarios.md](docs/demo-scenarios.md)
+```bash
+uv run tasks.py check
+```
 
-Работаем каждый в своей ветке и пушим только при зелёном `uv run tasks.py check`. На синках lead сливает ветки в `main`, а все
-подтягивают `main` к себе (`git merge main`).
+Прогон демо-сценариев S1–S15 по HTTP (сначала `dev --real` в другом окне):
+
+```bash
+uv run tasks.py demo-check
+```
+
+## Структура
+
+| Папка | Что внутри |
+|---|---|
+| `agent/` | ядро: `core.py` (маршрутизация, подпись), `payments.py`, `forecast*.py`, `planner.py` и `plan_executor.py` (план модели), `consultant.py` и `knowledge/` (консультант), `injection.py`, `scope.py`, `answer_guard.py`, `server.py` |
+| `mock_bank/` | имитация API банка, внедрение сбоев, SMS-код |
+| `web/` | React: макет приложения банка + AI-помощник, «Инфо» → журнал и режим жюри |
+| `contracts/` | общие Pydantic-модели: API банка, ответ агента, аудит |
+| `data/` | данные организаторов и нормализованные фикстуры (`uv run tasks.py fixtures`) |
+| `tests/`, `scripts/` | тесты, `demo_check.py` |
+| `docs/` | документация |
+| `handoff/` | записки состояния работы по ролям |
+
+## Документация
+
+- [docs/run.md](docs/run.md) — запуск с нуля пошагово, частые проблемы
+- [docs/decisions.md](docs/decisions.md) — решения D-001…D-015
+- [docs/demo-scenarios.md](docs/demo-scenarios.md) — сценарии S1–S15; [docs/demo-script.md](docs/demo-script.md) — ручной прогон
+- [docs/data-issues.md](docs/data-issues.md) — проблемы данных; [docs/spec/](docs/spec/) — ТЗ и спецификации API
+- [AGENTS.md](AGENTS.md) — правила для нейросетей-разработчиков
