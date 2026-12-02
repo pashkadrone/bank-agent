@@ -34,8 +34,17 @@ MAX_NAME_LEN = 60
 HISTORY_TURNS = 6  # реплик в истории для модели; env ROUTER_HISTORY переопределяет
 SUMMARY_LIMIT = 120
 SCHEDULED_WINDOW_DAYS = 90
-ROUTER_TIMEOUT_S = float(os.environ.get("ROUTER_TIMEOUT", "25"))
 AMOUNT_LABELS = {"scheduled": "Как в плановом", "last_payment": "Как в прошлый раз"}
+
+
+def _router_timeout() -> float:
+    try:
+        return max(1.0, float(os.environ.get("ROUTER_TIMEOUT", "25")))
+    except ValueError:
+        return 25.0
+
+
+ROUTER_TIMEOUT_S = _router_timeout()
 DATA_REF_WORDS_RE = re.compile(r"планов|прошл|как обычно|как всегда|как раньше")  # явная ссылка на данные контрагента
 AMOUNT_REF_WORDS_RE = re.compile(r"планов|прошл|так же|такую же|столько же|как раньше|как обычно|как всегда")
 PAY_VERB_START_RE = re.compile(r"\s*(?:переведи|перевести|заплати|оплати|отправь)(?!\w)")  # «и» в имени получателя
@@ -292,9 +301,9 @@ class ResolvedAmount:
 def _decimal(value: Any) -> Decimal | None:
     try:
         d = Decimal(str(value))
+        return d.quantize(Decimal("0.01")) if d.is_finite() and d > 0 else None
     except InvalidOperation:
         return None
-    return d.quantize(Decimal("0.01")) if d > 0 else None
 
 
 def resolve_scheduled(bank: BankClient, name: str, unp: str) -> ResolvedAmount | None:
@@ -458,11 +467,12 @@ def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[D
     if agent._llm is None or skip_model(state, message, plain, ctx.names):  # noqa: SLF001
         return None, None
     session: dict[str, Any] = {"open_draft": state.pending_draft is not None}
-    for key in ("last_counterparty", "last_action"):
-        if mem.get(key):
-            session[key] = mem[key]
-    if state.router_question:
-        session["last_question"], session["last_options"] = state.router_question
+    if history_turns() > 0:
+        for key in ("last_counterparty", "last_action"):
+            if mem.get(key):
+                session[key] = mem[key]
+        if state.router_question:
+            session["last_question"], session["last_options"] = state.router_question
     decision, why = decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
     if decision is not None and (why := _unnamed_counterparty(state, message, decision, ctx.names)):
         return None, why
@@ -559,6 +569,32 @@ def summarize(response: Any, names: Sequence[str]) -> str:
     return re.sub(r"\s+", " ", _DIGITS_RE.sub("", text)).strip()[:SUMMARY_LIMIT]
 
 
+def _blind_options(suggestions: Sequence[str]) -> list[str]:
+    """Варианты ответа для модели без сумм и номеров счетов из API."""
+    out: list[str] = []
+    for opt in suggestions:
+        clean = str(opt or "").strip()
+        if clean.startswith("Как в плановом"):
+            out.append("Как в плановом (сумму подставит код)")
+        elif clean.startswith("Как в прошлый раз"):
+            out.append("Как в прошлый раз (сумму подставит код)")
+        elif clean and not _DIGITS_RE.search(clean) and not re.search(r"BY\d{2}", clean):
+            out.append(clean[:60])
+        if len(out) >= MAX_OPTIONS:
+            break
+    return out
+
+
+def _blind_question(response: Any, summary: str, cp: str | None) -> str:
+    """Текст вопроса для модели без сумм, счетов, номеров черновиков и склеенных шагов."""
+    first = re.sub(r"[*_`]", "", str(response.text or "")).strip().split("\n\n")[0].strip()
+    if first and not first.startswith("1.") and not _DIGITS_RE.search(first) and not re.search(r"BY\d{2}", first):
+        return first[:200]
+    if "сумм" in summary and cp:
+        return f"Какую сумму перевести {cp}?"
+    return summary
+
+
 def remember(state: Any, message: str, response: Any) -> None:
     """Запомнить реплику для контекста следующего хода: текст пользователя и выжимка действия агента (без данных API),
     плюс last_counterparty / last_action для «его», «так же», «а Бете»."""
@@ -567,14 +603,25 @@ def remember(state: Any, message: str, response: Any) -> None:
     mem = _mem(state)
     names = mem.get("names") or []
     parts, cp = _classify(response, names)
-    state.router_history.append((message[:200], summarize(response, names)))
-    del state.router_history[: -max(history_turns(), 1)]
-    if cp:
-        mem["last_counterparty"] = cp
-    mem["last_action"] = parts[-1][0]
-    asked = response.kind == ResponseKind.CLARIFICATION
+    summary = summarize(response, names)
+    turns = history_turns()
+    if turns <= 0:
+        state.router_history.clear()
+        mem.pop("last_counterparty", None)
+        mem.pop("last_action", None)
+    else:
+        state.router_history.append((message[:200], summary))
+        del state.router_history[:-turns]
+        if cp:
+            mem["last_counterparty"] = cp
+        mem["last_action"] = parts[-1][0]
+    asked = response.kind == ResponseKind.CLARIFICATION and turns > 0
     masked, state.router_masked = state.router_masked, None
-    state.router_question = (response.text[:200], masked or list(response.suggestions[:MAX_OPTIONS])) if asked else None
+    if asked:
+        opts = _blind_options(masked if masked is not None else list(response.suggestions))
+        state.router_question = (_blind_question(response, summary, cp), opts)
+    else:
+        state.router_question = None
 
 
 def _describe(d: Decision) -> str:

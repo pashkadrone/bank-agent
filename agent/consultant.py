@@ -318,6 +318,25 @@ def unsupported_sentences(answer: str, sources: list[str]) -> list[str]:
     return bad
 
 
+_SCHED_SUMMARY_RE = re.compile(r"^-\s+(\d{4})-(\d{2})-(\d{2})\s+(.+?)\s+([\d\s]+,\d{2}\s+BYN)$", re.MULTILINE)
+
+
+def _append_scheduled_if_missing(answer: str, summary: str) -> str:
+    """D-015 / S17: в совете по финансам ИП (ip_advice) упоминаем ближайший плановый платёж клиента из сводки,
+    если он есть, а модель ответила общими словами."""
+    low = _norm(answer)
+    if "Плановые платежи:" not in summary or any(w in low for w in ("плановы", "запланиров", "регулярн")):
+        return answer
+    after = summary.split("Плановые платежи:", 1)[1]
+    m = _SCHED_SUMMARY_RE.search(after)
+    if not m:
+        return answer
+    y, mo, d, cp, money = m.groups()
+    if cp.lower() in low or looks_like_instruction(cp):
+        return answer
+    return f"{answer}\n\nПо вашему счёту есть плановые платежи — ближайший {d}.{mo}.{y}: {cp}, {money}."
+
+
 # ---------- Ответ ----------
 
 
@@ -399,6 +418,8 @@ def consult(
             return AgentResponse(kind=ResponseKind.ANSWER, text=NO_TERMS, suggestions=list(REFUSAL_SUGGESTIONS))
 
     used_scope = scope or (model_scope if model_scope in ("bank", "ip_advice") else "bank")
+    if used_scope == "ip_advice":
+        answer = _append_scheduled_if_missing(answer, summary)
     trace.add(
         StepKind.DECISION,
         f"Тема: {used_scope}",

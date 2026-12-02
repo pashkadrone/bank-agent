@@ -268,3 +268,13 @@ def test_yes_with_open_draft_still_confirms(make_agent):
     assert draft is not None
     r = agent.handle("s", C20, "да")
     assert r.kind != ResponseKind.CLARIFICATION and "не нашёл" not in r.text.lower()
+
+
+def test_ip_advice_always_mentions_nearest_scheduled_payment(make_agent):
+    """S17: если модель на вопрос про кассовый разрыв не упомянула плановые платежи, код добавит ближайший из сводки."""
+    agent, _ = make_agent(
+        {"scope": "ip_advice", "answer": "Следите за остатком на счёте и держите резерв.", "actions": ["forecast"]}
+    )
+    r = agent.handle("s", C20, "Как избежать кассового разрыва?")
+    assert "плановые платежи" in r.text and "28.11.2026" in r.text
+    assert "ООО Альфа" in r.text and "2 500,00 BYN" in r.text

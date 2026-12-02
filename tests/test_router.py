@@ -664,3 +664,41 @@ def test_period_followup_not_after_other_action(llm_mode, make_agent):
     agent.handle("s", C20, "Сколько у меня денег?")
     agent.handle("s", C20, "а за октябрь?")
     assert llm.router_calls == 2
+
+
+def test_non_router_clarification_masks_amounts_and_draft_ids(llm_mode, make_agent):
+    """Утечка при ревью B-36: вопрос о сумме из B-33 или снятый черновик не должны передавать суммы и № в сессию."""
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}), _plan({"tool": "balance", "args": {}})])
+    agent = make_agent(llm)
+    first = agent.handle("s", C20, "Переведи ООО Альфа")  # skip_model → B-33 кнопки с 2 500,00 и 840,50
+    assert any("2 500,00" in s for s in first.suggestions)
+    agent.handle("s", C20, "Сколько у меня денег?")  # зовёт роутер с session.last_options
+    ctx1 = _context(llm.router_prompts[-1])
+    assert "2 500" not in json.dumps(ctx1, ensure_ascii=False)
+    assert "840" not in json.dumps(ctx1, ensure_ascii=False)
+    assert "Как в плановом (сумму подставит код)" in ctx1["session"]["last_options"]
+
+    # Снятие черновика дописывает «черновик №20099001» в response.text — в last_question цифр быть не должно
+    agent.handle("s2", C20, "Переведи ООО Альфа 300")
+    llm2 = FakeLLM(
+        router=[
+            _plan({"tool": "new_payment", "args": {"counterparty": "ООО Бета", "amount_from": "last_payment"}}),
+            _plan({"tool": "balance", "args": {}}),
+        ]
+    )
+    agent._llm = llm2  # noqa: SLF001
+    agent.handle("s2", C20, "а Бете так же")
+    agent.handle("s2", C20, "Сколько у меня денег?")
+    ctx2 = _context(llm2.router_prompts[-1])
+    assert not re.search(r"\d", json.dumps(ctx2["session"], ensure_ascii=False))
+
+
+def test_router_history_zero_disables_memory(llm_mode, make_agent, monkeypatch):
+    monkeypatch.setenv("ROUTER_HISTORY", "0")
+    llm = FakeLLM(router=[_find("ООО Гамма")])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Найди последний платёж Гамме")
+    assert agent._sessions["s"].router_history == []  # noqa: SLF001
+    r = agent.handle("s", C20, "повтори его")
+    assert llm.router_calls == 1  # без истории — правила переспрашивают контрагента
+    assert r.kind == ResponseKind.CLARIFICATION
