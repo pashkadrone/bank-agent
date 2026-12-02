@@ -11,7 +11,15 @@ from fastapi.testclient import TestClient
 
 import mock_bank.app as mock_bank
 from agent.bank_client import BankClient
-from agent.consultant import REFUSAL_OFF_TOPIC, REFUSAL_TAX_LEGAL, client_summary, find_articles
+from agent.consultant import (
+    NO_ARTICLE,
+    NO_TERMS,
+    REFUSAL_OFF_TOPIC,
+    REFUSAL_TAX_LEGAL,
+    client_summary,
+    find_articles,
+    unsupported_sentences,
+)
 from agent.core import BankAgent
 from agent.llm import LLMClient
 from contracts.agent import Basis, ResponseKind
@@ -124,3 +132,79 @@ def test_explain_question_vs_product_question(make_agent):
     agent, _ = make_agent({"scope": "bank", "answer": "Статус означает, что платёж передан в банк.", "actions": []})
     r = agent.handle("s", C20, "Почему платёж не проходит?")
     assert "Пока нечего объяснять" not in r.text
+
+
+def test_invented_term_sentence_is_removed(make_agent):
+    answer = "Проверьте остаток и реквизиты получателя. Обычно это происходит автоматически в течение нескольких дней."
+    agent, _ = make_agent({"scope": "bank", "answer": answer, "actions": []})
+    r = agent.handle("s", C20, "Что делать, если платёж не проходит?")
+    assert "Проверьте остаток" in r.text and "в течение" not in r.text
+    assert any(s.basis == Basis.GAP and s.title == "Убрал неподтверждённые сроки" for s in r.trace)
+
+
+def test_term_from_article_is_kept(make_agent):
+    answer = "Код действует 2 минуты, на ввод даётся 3 попытки. Не сообщайте его никому."
+    agent, _ = make_agent({"scope": "bank", "answer": answer, "actions": []})
+    r = agent.handle("s", C20, "Что делать, если не пришёл SMS-код?")
+    assert "2 минуты" in r.text
+    assert not any(s.title == "Убрал неподтверждённые сроки" for s in r.trace)
+
+
+def test_answer_of_only_invented_terms_says_no_terms(make_agent):
+    answer = "Списание произойдёт мгновенно. Обычно это занимает несколько часов. Мы гарантируем результат."
+    agent, _ = make_agent({"scope": "bank", "answer": answer, "actions": []})
+    r = agent.handle("s", C20, "Что делать, если не пришёл SMS-код?")
+    assert "мгновенно" not in r.text and r.text == NO_TERMS
+    assert any(s.title == "Убрал неподтверждённые сроки" for s in r.trace)
+
+
+def test_unsupported_sentences_units():
+    srcs = ["Код действует 2 минуты. Ёмкость счёта."]
+    invented = "Всё будет в течение нескольких дней."
+    assert unsupported_sentences(invented, srcs) == [invented]
+    assert unsupported_sentences("Код живёт пару минут. Проверьте реквизиты.", srcs) == []
+    assert unsupported_sentences("Зачислим Мгновенно! Ок. Гарантируем возврат.", srcs) == [
+        "Зачислим Мгновенно!",
+        "Гарантируем возврат.",
+    ]
+    assert unsupported_sentences("Это займёт 3 рабочих дня.", srcs) == ["Это займёт 3 рабочих дня."]
+    assert unsupported_sentences("Часто бывает так. Просто проверьте.", srcs) == []
+    assert unsupported_sentences("Платёж уйдёт в течение дня", ["Платёж уйдёт в течение дня"]) == []
+
+
+@pytest.mark.parametrize(
+    ("question", "slugs"),
+    [
+        ("Что делать, если платёж не проходит?", {"payment-fails"}),
+        ("Не пришёл SMS-код", {"sms-code"}),
+        ("Что значит статус Отклонён", {"rejected", "statuses"}),
+        ("Как избежать кассового разрыва?", {"cash-gap"}),
+        ("Как повторить платёж", {"payment-repeat"}),
+        ("Что ты умеешь", {"assistant-can"}),
+        ("Сколько времени идёт платёж?", {"payment-time"}),
+    ],
+)
+def test_find_articles_first_hit(question, slugs):
+    found = find_articles(question)
+    assert found and found[0].slug in slugs
+
+
+def test_payment_time_does_not_pick_accounts_article():
+    slugs = [a.slug for a in find_articles("Сколько времени идёт платёж?")]
+    assert "accounts" not in slugs and "draft-sign" not in slugs and "not-enough-money" not in slugs
+
+
+def test_only_generic_words_find_nothing():
+    assert find_articles("Платёж, банк, деньги, мой счёт, как и что?") == []
+
+
+def test_empty_model_and_no_articles_gives_honest_text(make_agent):
+    agent, _ = make_agent()  # пустой ответ модели
+    r = agent.handle("s", C20, "Расскажи про квантовую запутанность платёжных карт")
+    assert r.kind == ResponseKind.ANSWER and r.text == NO_ARTICLE
+
+
+def test_empty_model_and_relevant_article_gives_article_text(make_agent):
+    agent, _ = make_agent()
+    r = agent.handle("s", C20, "Что делать, если платёж не проходит?")
+    assert r.kind == ResponseKind.ANSWER and "Частые причины" in r.text
