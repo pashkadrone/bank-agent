@@ -351,3 +351,8 @@
   background: rgba(245, 158, 11, 0.16);
   color: #92400e;
 }
+
+.draft-status-pill--unconfirmed {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+}

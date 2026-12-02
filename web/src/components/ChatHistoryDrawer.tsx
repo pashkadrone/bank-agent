@@ -13,11 +13,18 @@ export interface ChatHistoryDrawerProps {
   client: ClientInfo | null
   onSelectChat: (threadId: string) => void
   onNewChat: () => void
+  onDeleteChat: (threadId: string) => void
+  onClearChats: () => void
   onNavigate: (tab: TabId) => void
   onClose: () => void
 }
 
-type BadgeKind = 'approved' | 'pending' | 'error' | 'forecast' | 'default' | 'empty'
+type BadgeKind = 'approved' | 'pending' | 'unconfirmed' | 'error' | 'forecast' | 'default' | 'empty'
+
+type ConfirmDialogState =
+  | { kind: 'single'; threadId: string; title: string }
+  | { kind: 'all' }
+  | null
 
 interface ThreadCardModel {
   thread: ChatThread
@@ -70,6 +77,16 @@ function getLatestApprovedDraft(thread: ChatThread): PaymentDraft | null {
   return null
 }
 
+function getLatestUndecidedDraft(thread: ChatThread): PaymentDraft | null {
+  for (let i = thread.messages.length - 1; i >= 0; i--) {
+    const msg = thread.messages[i]
+    if (msg.response?.draft && !thread.decisions[msg.id]) {
+      return msg.response.draft
+    }
+  }
+  return null
+}
+
 function getLatestDraft(thread: ChatThread): PaymentDraft | null {
   if (thread.pendingOtp?.draft) return thread.pendingOtp.draft
   if (thread.pendingDraft?.draft) return thread.pendingDraft.draft
@@ -111,7 +128,7 @@ function buildThreadCard(thread: ChatThread): ThreadCardModel {
     }
   }
 
-  // Приоритет 2: черновик ожидает подтверждения или код
+  // Приоритет 2: черновик ожидает подтверждения или код прямо сейчас
   if (thread.pendingDraft || thread.pendingOtp) {
     const pending = thread.pendingOtp?.draft ?? thread.pendingDraft?.draft
     return {
@@ -121,6 +138,17 @@ function buildThreadCard(thread: ChatThread): ThreadCardModel {
         ? `Черновик ждёт «да» · ${formatMoney(pending.amount)} ${pending.currency}`
         : 'Черновик ждёт «да»',
       badgeKind: 'pending',
+    }
+  }
+
+  // Приоритет 2б: черновик без решения после перезагрузки (шторка закрыта)
+  const undecidedDraft = getLatestUndecidedDraft(thread)
+  if (undecidedDraft) {
+    return {
+      thread,
+      title,
+      subtitle: `Не подтверждён · ${formatMoney(undecidedDraft.amount)} ${undecidedDraft.currency}`,
+      badgeKind: 'unconfirmed',
     }
   }
 
@@ -226,6 +254,21 @@ function StatusBadge({ kind }: { kind: BadgeKind }) {
           <circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none" />
         </svg>
       )}
+      {kind === 'unconfirmed' && (
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="7.5" />
+          <path d="M12 8.5v4l2.5 1.5" />
+        </svg>
+      )}
       {kind === 'error' && (
         <svg
           viewBox="0 0 24 24"
@@ -298,24 +341,32 @@ export function ChatHistoryDrawer({
   client,
   onSelectChat,
   onNewChat,
+  onDeleteChat,
+  onClearChats,
   onNavigate,
   onClose,
 }: ChatHistoryDrawerProps) {
   const [query, setQuery] = useState('')
+  const [confirmState, setConfirmState] = useState<ConfirmDialogState>(null)
 
   useEffect(() => {
     if (!open) {
       setQuery('')
+      setConfirmState(null)
       return
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        onClose()
+        if (confirmState !== null) {
+          setConfirmState(null)
+        } else {
+          onClose()
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+  }, [open, confirmState, onClose])
 
   const cards = useMemo(() => threads.map(buildThreadCard), [threads])
 
@@ -459,28 +510,91 @@ export function ChatHistoryDrawer({
           filteredCards.map((item) => {
             const isActive = item.thread.id === activeThreadId
             return (
-              <button
+              <div
                 key={item.thread.id}
-                type="button"
                 className={`chd-card frost${isActive ? ' chd-card--active' : ''}`}
-                aria-current={isActive ? 'true' : undefined}
-                onClick={() => {
-                  onSelectChat(item.thread.id)
-                  onClose()
-                }}
               >
-                <StatusBadge kind={item.badgeKind} />
-                <span className="chd-card-body">
-                  <span className="chd-card-top">
-                    <span className="chd-card-title">{item.title}</span>
-                    <span className="chd-card-time">{item.thread.updatedAt}</span>
+                <button
+                  type="button"
+                  className="chd-card-main"
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => {
+                    onSelectChat(item.thread.id)
+                    onClose()
+                  }}
+                >
+                  <StatusBadge kind={item.badgeKind} />
+                  <span className="chd-card-body">
+                    <span className="chd-card-top">
+                      <span className="chd-card-title">{item.title}</span>
+                      <span className="chd-card-time">{item.thread.updatedAt}</span>
+                    </span>
+                    <span className="chd-card-subtitle">{item.subtitle}</span>
                   </span>
-                  <span className="chd-card-subtitle">{item.subtitle}</span>
-                </span>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  className="chd-delete-btn"
+                  aria-label={`Удалить чат ${item.title}`}
+                  title="Удалить чат"
+                  onClick={() =>
+                    setConfirmState({
+                      kind: 'single',
+                      threadId: item.thread.id,
+                      title: item.title,
+                    })
+                  }
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
+                    <path d="M6 6l1 13.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 6" />
+                    <path d="M10 11v5" />
+                    <path d="M14 11v5" />
+                  </svg>
+                </button>
+              </div>
             )
           })
         )}
+
+        {query.trim().length === 0 &&
+          (threads.length > 1 || threads.some((t) => t.messages.length > 0)) && (
+            <div className="chd-clear-wrap">
+              <button
+                type="button"
+                className="chd-clear-all-btn frost"
+                onClick={() => setConfirmState({ kind: 'all' })}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
+                  <path d="M6 6l1 13.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 6" />
+                </svg>
+                <span>Очистить все</span>
+              </button>
+            </div>
+          )}
       </div>
 
       <nav className="chd-bottom-nav frost" aria-label="Быстрый переход">
@@ -503,6 +617,53 @@ export function ChatHistoryDrawer({
           ))}
         </div>
       </nav>
+
+      {confirmState && (
+        <div
+          className="chd-confirm-backdrop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="chd-confirm-title"
+          aria-describedby="chd-confirm-desc"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmState(null)
+          }}
+        >
+          <div className="chd-confirm-card">
+            <h3 id="chd-confirm-title" className="chd-confirm-title">
+              {confirmState.kind === 'single' ? 'Удалить чат?' : 'Очистить все чаты?'}
+            </h3>
+            <p id="chd-confirm-desc" className="chd-confirm-text">
+              {confirmState.kind === 'single'
+                ? 'Отменить нельзя.'
+                : 'Все чаты этого клиента будут удалены. Отменить нельзя.'}
+            </p>
+            <div className="chd-confirm-actions">
+              <button
+                type="button"
+                className="chd-confirm-cancel"
+                onClick={() => setConfirmState(null)}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="chd-confirm-danger"
+                onClick={() => {
+                  if (confirmState.kind === 'single') {
+                    onDeleteChat(confirmState.threadId)
+                  } else {
+                    onClearChats()
+                  }
+                  setConfirmState(null)
+                }}
+              >
+                {confirmState.kind === 'single' ? 'Удалить' : 'Очистить все'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   )
 }

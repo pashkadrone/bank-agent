@@ -7,9 +7,13 @@ import './DraftSheet.css'
 interface Props {
   draft: PaymentDraft
   decision?: DraftDecision
+  isActivePending?: boolean
 }
 
-function getStatusMeta(decision?: DraftDecision): { label: string; className: string } {
+function getStatusMeta(
+  decision?: DraftDecision,
+  isActivePending = false,
+): { label: string; className: string } {
   if (decision === 'approved') {
     return {
       label: 'Отправлено',
@@ -22,14 +26,20 @@ function getStatusMeta(decision?: DraftDecision): { label: string; className: st
       className: 'draft-status-pill draft-status-pill--cancelled',
     }
   }
+  if (isActivePending) {
+    return {
+      label: 'Ожидает подтверждения',
+      className: 'draft-status-pill draft-status-pill--pending',
+    }
+  }
   return {
-    label: 'Ожидает подтверждения',
-    className: 'draft-status-pill draft-status-pill--pending',
+    label: 'Не подтверждён',
+    className: 'draft-status-pill draft-status-pill--unconfirmed',
   }
 }
 
-export function DraftCard({ draft, decision }: Props) {
-  const status = getStatusMeta(decision)
+export function DraftCard({ draft, decision, isActivePending = false }: Props) {
+  const status = getStatusMeta(decision, isActivePending)
 
   return (
     <div className="draft-card">
