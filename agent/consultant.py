@@ -25,6 +25,7 @@ from typing import Any, Literal
 from agent.bank_client import BankClient, BankError
 from agent.injection import looks_like_instruction
 from agent.intents import today as demo_today
+from agent.llm import chat_with_retry
 from contracts.agent import AgentResponse, Basis, ResponseKind, StepKind
 from contracts.bank import Attr, StatusId
 
@@ -214,7 +215,9 @@ def _ask_model(llm: Any, message: str, summary: str, articles: list[Article], no
     user = f"ДАННЫЕ КЛИЕНТА:\n{summary}\n\nСТАТЬИ:\n{kb}\n\nВОПРОС ПОЛЬЗОВАТЕЛЯ: {message}"
     if note:
         user += f"\n\nВАЖНО: {note}"
-    resp = llm._client.with_options(timeout=LLM_TIMEOUT_S).chat.completions.create(  # noqa: SLF001 — тот же клиент
+    resp = chat_with_retry(
+        llm._client.with_options(timeout=LLM_TIMEOUT_S),  # noqa: SLF001 — тот же клиент
+        caller="consultant",
         model=llm.model,
         temperature=0.2,
         messages=[{"role": "system", "content": _PROMPT}, {"role": "user", "content": user}],

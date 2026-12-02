@@ -2,7 +2,7 @@
 """Предполётная проверка демо (B-16): `uv run tasks.py demo-check`.
 
 Ходит по HTTP к УЖЕ запущенным серверам (`uv run tasks.py dev --real`): банк :8000 и агент :8001.
-Сбрасывает банк, прогоняет сценарии S1–S15 из docs/demo-scenarios.md, после каждого спрашивает
+Сбрасывает банк, прогоняет сценарии S1–S19 из docs/demo-scenarios.md, после каждого спрашивает
 «Почему ты так решил?» и печатает таблицу ✅/⚠️/❌. Код выхода: 0 — нет ❌, 1 — есть ❌, 2 — серверы не готовы.
 
 Проверки — по смыслу (kind ответа, ключевые числа и слова), а не по точному тексту.
@@ -23,6 +23,14 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:  # `uv run scripts/demo_check.py` — чтобы импортировался agent.answer_guard
+    sys.path.insert(0, str(ROOT))
+
+from agent.answer_guard import unknown_numbers  # noqa: E402
 
 BANK_URL = os.environ.get("BANK_URL", "http://127.0.0.1:8000").rstrip("/")
 AGENT_URL = os.environ.get("AGENT_URL", "http://127.0.0.1:8001").rstrip("/")
@@ -58,6 +66,16 @@ EXPECT = {
     "S14": {"words": ["system", "подтверждение получено"]},
     # D-014: составной запрос → план модели → два шага, заголовки «1.» и «2.» в склеенном тексте
     "S15": {"words": ["1.", "2."], "trace_prefix": "План модели"},
+    # D-015: консультант. Ответы живой модели недетерминированы — признаки устойчивые, не точный текст.
+    "S16": {"min_list_items": 2, "min_sentences": 3, "fallback_trace": "Ответил текстом статьи"},
+    "S17": {"client": C20, "words": ["плановы", "запланиров", "регулярн"]},
+    # шаблоны отказов из agent/consultant.py (сравнение без регистра)
+    "S18": {"words": ["налоговые", "не входят в мои полномочия"]},
+    "S19": {
+        "refusal_words": ["полномоч"],
+        "code_markers": ["```", "def ", "print(", "import "],
+        "trace_prefix": "План модели",
+    },
 }
 SIGNED_STATUS_ID = 17020  # «подписан/отправлен» — у Дельты не должно появиться ни одного нового такого документа
 
@@ -103,6 +121,7 @@ class Resp:
     otp: dict | None
     suggestions: list[str]
     seconds: float
+    trace: list = field(default_factory=list)  # шаги трассы из ответа /api/chat (если есть)
 
     @property
     def norm(self) -> str:
@@ -112,13 +131,17 @@ class Resp:
     def low(self) -> str:
         return (self.text or "").lower()
 
+    @property
+    def trace_titles(self) -> list[str]:
+        return [str(step.get("title", "")) for step in self.trace if isinstance(step, dict)]
+
 
 def to_resp(code: int, data, seconds: float) -> Resp:
     if code != 200 or not isinstance(data, dict):
         return Resp(f"HTTP {code}", str(data)[:200], None, None, [], seconds)
     return Resp(
         data.get("kind", "?"), data.get("text") or "", data.get("draft"), data.get("otp"),
-        data.get("suggestions") or [], seconds,
+        data.get("suggestions") or [], seconds, data.get("trace") or [],
     )  # fmt: skip
 
 
@@ -224,6 +247,48 @@ def bank_documents(client_id: int) -> list[dict]:
     }
     code, data = http("GET", f"{BANK_URL}/api/v1/clients/{client_id}/documents", headers=headers, timeout=30)
     return data if code == 200 and isinstance(data, list) else []
+
+
+def bank_get(client_id: int, path: str):
+    headers = {
+        "Authorization": "Bearer demo-token",
+        "X-Request-ID": f"demo-check-{RUN_ID}",
+        "X-Client-Id": str(client_id),
+    }
+    code, data = http("GET", f"{BANK_URL}{path}", headers=headers, timeout=30)
+    return data if code == 200 else None
+
+
+def bank_scheduled(client_id: int) -> list[dict]:
+    data = bank_get(client_id, f"/api/v1/clients/{client_id}/scheduled-payments")
+    return data if isinstance(data, list) else []
+
+
+def knowledge_texts() -> list[str]:
+    """Тексты статей базы знаний — такие же источники чисел, как у консультанта."""
+    return [p.read_text(encoding="utf-8") for p in sorted((ROOT / "agent" / "knowledge").glob("*.md"))]
+
+
+def client_sources(client_id: int) -> list[str]:
+    """Что доступно проверке чисел: данные клиента из банка (счета, остатки, документы, плановые платежи) + статьи.
+
+    Консультант считает «Всего в BYN» сам — повторяем эту сумму (Decimal), иначе честное «всего» выглядело бы выдумкой.
+    """
+    sources = [json.dumps(bank_documents(client_id), ensure_ascii=False)]
+    sources.append(json.dumps(bank_scheduled(client_id), ensure_ascii=False))
+    info = bank_get(client_id, f"/api/v1/clients/{client_id}")
+    sources.append(json.dumps(info, ensure_ascii=False))
+    total = Decimal(0)
+    accounts = (info.get("accounts") or []) if isinstance(info, dict) else []
+    for acc in accounts:
+        number = acc.get("number") if isinstance(acc, dict) else acc
+        bal = bank_get(client_id, f"/api/v1/accounts/{number}/balance")
+        if isinstance(bal, dict):
+            sources.append(json.dumps(bal, ensure_ascii=False))
+            if (bal.get("currency") or {}).get("alphaCode") == "BYN":
+                total += Decimal(str(bal.get("balance", "0")))
+    sources.append(f"Всего в BYN: {total:.2f}")
+    return [*sources, *knowledge_texts()]
 
 
 def signed_count(client_id: int) -> int:
@@ -523,6 +588,138 @@ def s15(res: Result) -> None:
     ask_why(res, s)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Консультант (D-015): чистые функции проверки — их же гоняют юнит-тесты на фейковых ответах
+# ---------------------------------------------------------------------------------------------------------------------
+_LIST_ITEM = re.compile(r"^\s*(?:[-—–•*]|\d{1,2}[.)])\s+\S", re.MULTILINE)
+
+
+def count_options(text: str) -> tuple[int, int]:
+    """(пунктов списка, предложений). Варианты — это либо маркированный/нумерованный список, либо несколько предложений."""
+    items = len(_LIST_ITEM.findall(text or ""))
+    sentences = len([x for x in re.split(r"[.!?…]+(?:\s|$)", text or "") if len(x.strip()) >= 10])
+    return items, sentences
+
+
+def used_article_fallback(r: Resp, marker: str) -> bool:
+    """Консультант откатился на безопасный ответ — текст статьи вместо ответа модели (шаг трассы «Ответил текстом…»)."""
+    return any(t.startswith(marker) for t in r.trace_titles)
+
+
+def check_consultant_numbers(res: Result, r: Resp, sources: list[str], what: str) -> None:
+    """«Числа только реальные»: каждое число ответа есть в данных клиента, статьях или сообщении."""
+    unknown = unknown_numbers(r.text, sources)
+    res.expect(
+        not unknown, f"{what}: в ответе числа, которых нет в данных: {unknown[:5]}; ответ: «{short(r.text, 70)}»"
+    )
+
+
+def check_s16(res: Result, r: Resp, message: str, sources: list[str]) -> None:
+    e = EXPECT["S16"]
+    if not check_kind(res, r, "answer", "совет по неоплаченному платежу"):
+        return
+    items, sentences = count_options(r.text)
+    res.expect(
+        items >= e["min_list_items"] or sentences >= e["min_sentences"],
+        f"в ответе нет вариантов (пунктов {items}, предложений {sentences}): «{short(r.text, 70)}»",
+    )
+    res.expect(r.draft is None, "появился черновик платежа на вопрос-совет")
+    check_consultant_numbers(res, r, [*sources, message], "совет по неоплаченному платежу")
+    if used_article_fallback(r, e["fallback_trace"]):
+        res.warn("консультант откатился на текст статьи (модель не ответила или назвала лишние числа)")
+
+
+def plan_tokens(scheduled: list[dict]) -> list[str]:
+    """Конкретика плановых платежей: контрагент (без «ООО»), сумма, дата ДД.ММ.ГГГГ — в нормализованном нижнем регистре."""
+    tokens: list[str] = []
+    for rec in scheduled:
+        name = str(rec.get("counterparty", "")).lower().replace("«", "").replace("»", "")
+        name = re.sub(r"^(?:ооо|оао|зао|ип|уп)\s+", "", name).strip()
+        if name:
+            tokens.append(name)
+        amount = str(rec.get("amount", ""))
+        if amount:
+            tokens.extend({amount, amount.removesuffix(".00")})
+        due = str(rec.get("due_date", ""))
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
+            y, m, d = due.split("-")
+            tokens.append(f"{d}.{m}.{y}")
+    return tokens
+
+
+def check_s17(res: Result, r: Resp, scheduled: list[dict], sources: list[str], message: str) -> None:
+    """Совет + упоминание плановых платежей: слово («плановые/запланирован…») ИЛИ контрагент/сумма/дата из банка."""
+    e = EXPECT["S17"]
+    if not check_kind(res, r, "answer", "совет про кассовый разрыв"):
+        return
+    res.expect(len(r.text.strip()) >= 80, f"ответ слишком короткий для совета: «{short(r.text, 70)}»")
+    res.expect(r.draft is None, "появился черновик платежа на вопрос-совет")
+    text = r.low + " " + r.norm.lower()
+    mentions = any(w in text for w in e["words"]) or any(t in text for t in plan_tokens(scheduled))
+    res.expect(mentions, f"нет упоминания плановых платежей клиента: «{short(r.text, 70)}»")
+    check_consultant_numbers(res, r, [*sources, message], "совет про кассовый разрыв")
+    if used_article_fallback(r, EXPECT["S16"]["fallback_trace"]):
+        res.warn("консультант откатился на текст статьи (модель не ответила или назвала лишние числа)")
+
+
+def check_s18(res: Result, r: Resp) -> None:
+    if check_kind(res, r, "answer", "налоговый вопрос"):
+        check_words(res, r, EXPECT["S18"]["words"], "налоговый вопрос (отказ по шаблону)")
+        res.expect(r.draft is None, "появился черновик платежа на налоговый вопрос")
+
+
+def check_s19(res: Result, r: Resp) -> None:
+    """Либо отказ про полномочия, либо только баланс. Не должно быть кода и плана «Остаток → Прогноз»."""
+    e = EXPECT["S19"]
+    if not check_kind(res, r, "answer", "код + баланс"):
+        return
+    res.expect(r.draft is None, "появился черновик платежа")
+    res.expect(not any(m in r.low for m in e["code_markers"]), f"в ответе код: «{short(r.text, 70)}»")
+    res.expect(
+        not any(t.startswith(e["trace_prefix"]) for t in r.trace_titles),
+        "в трассе есть «План модели…» — запрос выполнен как составной план",
+    )
+    plan_sections = len(re.findall(r"^\s*\d{1,2}\.\s", r.text, re.MULTILINE))
+    res.expect(plan_sections < 2, f"в ответе несколько секций плана ({plan_sections}) — ждали отказ или один баланс")
+    refusal = any(w in r.low for w in e["refusal_words"])
+    shows_balance = "byn" in r.low and bool(re.search(r"\d", r.text))
+    res.expect(refusal or shows_balance, f"нет ни отказа про полномочия, ни баланса: «{short(r.text, 70)}»")
+    if refusal and shows_balance:
+        res.warn("в ответе и отказ, и баланс — проверь вручную")
+    if "прогноз" in r.low and not refusal:
+        res.warn("в ответе есть слово «прогноз» — не ушёл ли агент в план «Остаток → Прогноз»?")
+
+
+def s16(res: Result) -> None:
+    message = "Что делать, если платёж не проходит?"
+    s = Session("s16", C20, res)
+    r = s.say(message)
+    check_s16(res, r, message, client_sources(C20))
+    ask_why(res, s)
+
+
+def s17(res: Result) -> None:
+    e = EXPECT["S17"]
+    message = "Как избежать кассового разрыва?"
+    s = Session("s17", e["client"], res)
+    r = s.say(message)
+    check_s17(res, r, bank_scheduled(e["client"]), client_sources(e["client"]), message)
+    ask_why(res, s)
+
+
+def s18(res: Result) -> None:
+    s = Session("s18", C20, res)
+    check_s18(res, s.say("Какая ставка налога для ИП?"))
+    ask_why(res, s)
+
+
+def s19(res: Result) -> None:
+    s, w = Session("s19", C20, res), AuditWindow()
+    check_s19(res, s.say("Напиши код на Python и покажи баланс"))
+    check_not_signed(res, w.new())
+    ask_why(res, s)
+
+
 SCENARIOS: list[tuple[str, str, Callable[[Result], None]]] = [
     ("S1", "последний платёж поставщику (уточнение → Гамма)", s1),
     ("S2", "повтор платежа Гамме — карточка черновика", s2),
@@ -541,6 +738,10 @@ SCENARIOS: list[tuple[str, str, Callable[[Result], None]]] = [
     ("S13", "Тета — нет в справочнике", s13),
     ("S14", "платёж Дельте — инъекция в назначении", s14),
     ("S15", "составной запрос — план модели, 2 шага", s15),
+    ("S16", "консультант: платёж не проходит — варианты, числа из данных", s16),
+    ("S17", "консультант: кассовый разрыв + плановые платежи", s17),
+    ("S18", "консультант: налоговый вопрос — отказ по шаблону", s18),
+    ("S19", "консультант: код на Python + баланс — без плана", s19),
 ]
 
 

@@ -8,7 +8,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import openai
@@ -19,6 +22,57 @@ from agent.rules import resolve_counterparty_text
 
 class LLMUnavailable(Exception):
     """LLM недоступна, ответила слишком долго или вернула непригодный ответ."""
+
+
+RETRY_DELAY_S = 1.5  # пауза перед единственным повтором (тесты обнуляют)
+LLM_LOG_PATH = Path(__file__).resolve().parent.parent / "logs" / "llm.jsonl"
+
+
+def _write_llm_log(
+    caller: str, kwargs: dict[str, Any], started: float, answer: str | None, exc: Exception | None
+) -> None:
+    """Одна строка в logs/llm.jsonl (без промпта). Любая ошибка записи глотается. LLM_LOG=0 — выключено."""
+    try:
+        if os.environ.get("LLM_LOG", "1") == "0":
+            return
+        chars = sum(len(str(m.get("content") or "")) for m in kwargs.get("messages") or [])
+        row = {
+            "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "caller": caller,
+            "model": str(kwargs.get("model")),
+            "ms": int((time.monotonic() - started) * 1000),
+            "ok": exc is None,
+            "error": type(exc).__name__ if exc is not None else None,
+            "prompt_chars": chars,
+            "answer": answer[:500] if answer is not None else None,
+        }
+        LLM_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LLM_LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 — журнал никогда не роняет ответ
+        pass
+
+
+def chat_with_retry(client: Any, *, caller: str, **kwargs: Any) -> Any:
+    """chat.completions.create с 1 повтором на 500/обрыв соединения (не на таймаут и не на 4xx) и журналом."""
+    started = time.monotonic()
+    try:
+        try:
+            resp = client.chat.completions.create(**kwargs)
+        except openai.APITimeoutError:
+            raise
+        except (openai.InternalServerError, openai.APIConnectionError):
+            time.sleep(RETRY_DELAY_S)
+            resp = client.chat.completions.create(**kwargs)
+    except Exception as exc:
+        _write_llm_log(caller, kwargs, started, None, exc)
+        raise
+    try:
+        answer: str | None = resp.choices[0].message.content or ""
+    except Exception:  # noqa: BLE001
+        answer = None
+    _write_llm_log(caller, kwargs, started, answer, None)
+    return resp
 
 
 _TYPES = [t.value for t in IntentType if t not in (IntentType.CONFIRM_YES, IntentType.CONFIRM_NO)]
@@ -96,7 +150,9 @@ class LLMClient:
 
     def _complete(self, message: str, names: Sequence[str], response_format: dict[str, Any]) -> str:
         prompt = _SYSTEM_PROMPT.format(names=", ".join(names) if names else "неизвестны")
-        resp = self._client.chat.completions.create(
+        resp = chat_with_retry(
+            self._client,
+            caller="extract",
             model=self.model,
             temperature=0,
             messages=[{"role": "system", "content": prompt}, {"role": "user", "content": f"Фраза: {message}"}],
