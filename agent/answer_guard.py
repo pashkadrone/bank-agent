@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal, InvalidOperation
 
-from agent.intents import _WORD_NUMBERS, normalize_amount
+from agent.intents import _KOP_FULL, _KOP_W, _NUM_D, _NUMSEQ_W, _RUB_W, _WORD_NUMBERS, normalize_amount
 
 _CENT = Decimal("0.01")
 _SPACES = "   "  # обычный, неразрывный и узкий неразрывный пробелы
@@ -37,6 +37,12 @@ _PATTERN = re.compile(
       | (?<![\w])\d{{4}}\s+г(?![{_CYR}])                                      # 2026 г
       | (?<![\w])\d+\s*[–—-]\s*\d+(?=\s+(?:предложен|пункт|абзац|слов|строк|шаг|вариант|раз)) # 3–6 предложений
       | (?m:^)[ \t]*(?:[-*•–—][ \t]*)?\d{{1,3}}[.)](?=\s|$)                  # номер пункта списка «1.», «2)»
+    )
+  | (?P<kop>                                                                 # «150 рублей 50 копеек», «50 коп.»
+        (?<![\w]){_NUM_D}\s*{_RUB_W}\s*\d{{1,2}}\s*{_KOP_W}
+      | (?<![\w])\d{{1,2}}\s*{_KOP_FULL}
+      | {_NUMSEQ_W}\s+{_RUB_W}\s+{_NUMSEQ_W}\s+{_KOP_W}
+      | {_NUMSEQ_W}\s+{_KOP_FULL}
     )
   | (?P<words>
         (?<![{_CYR}])(?:{_NUM_WORDS})(?![{_CYR}])
@@ -76,7 +82,9 @@ def _numbers_with_text(text: str) -> list[tuple[str, Decimal]]:
         if m.group("skip"):
             continue
         raw = m.group(0).strip()
-        if m.group("words"):
+        if m.group("kop"):
+            value = normalize_amount(raw)
+        elif m.group("words"):
             if raw.lower() in _SOLO_SKIP:
                 continue
             value = normalize_amount(raw)

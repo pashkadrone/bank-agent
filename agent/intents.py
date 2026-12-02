@@ -57,34 +57,48 @@ _WORD_NUMBERS = {
     "двести": 200, "триста": 300, "четыреста": 400, "пятьсот": 500, "шестьсот": 600, "семьсот": 700,
     "восемьсот": 800, "девятьсот": 900,
 }  # fmt: skip
-_MULTIPLIERS = {"тысяч": 1000, "тысяча": 1000, "тысячи": 1000, "тыс": 1000, "к": 1000, "k": 1000}
+_MULTIPLIERS = {"тысяч": 1000, "тысяча": 1000, "тысячи": 1000, "тыс": 1000}
+
+# слова-«единицы»: рубли и копейки (после числа). «к» = копейки только после рублёвого слова
+_RUB_W = r"(?:бел\.?\s*руб(?:лей|ля|ль)?\.?|руб(?:лей|ля|ль)?\.?|р\.?|byn)(?![\w])"
+_KOP_FULL = r"(?:копе(?:йка|йки|ек)|коп\.?)(?![\w])"
+_KOP_W = r"(?:копе(?:йка|йки|ек)|коп\.?|к\.?)(?![\w])"
+_NUM_D = r"(?:\d{1,3}(?:[   ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
+_NW = "|".join(sorted(_WORD_NUMBERS, key=len, reverse=True)) + "|полтора|полторы"
+_NUMSEQ_W = rf"(?<![а-яё])(?:{_NW})(?![а-яё])(?:\s+(?:{_NW}|тысяч[аи]?|тыс\.?)(?![а-яё]))*"
 
 AMOUNT_RE = re.compile(
-    r"(?<![\w.])(?P<sign>[-−–])?\s*(?P<num>\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
-    r"\s*(?P<mult>тыс(?:яч[аи]?)?\.?|к|k)?(?![\w])",
+    rf"(?<![\w.])(?P<sign>[-−–])?\s*(?P<num>{_NUM_D})"
+    rf"(?:(?P<mult>\s*тыс(?:яч[аи]?)?\.?|[кk])(?![\w])(?:\s+(?P<add>\d{{1,3}})(?=\s*{_RUB_W}))?)?"
+    rf"(?:\s*(?P<rub>{_RUB_W})(?:\s*(?P<kop>\d+(?:[.,]\d+)?)\s*(?P<kopw>{_KOP_W}))?|\s*(?P<konly>{_KOP_FULL}))?"
+    r"(?![\w])",
+    re.IGNORECASE,
+)
+# сумма прописью целиком: «сто пятьдесят рублей пятьдесят копеек», «пятьдесят копеек», «две тысячи триста»
+WORD_AMOUNT_RE = re.compile(
+    rf"{_NUMSEQ_W}\s+{_KOP_FULL}|{_NUMSEQ_W}(?:\s+{_RUB_W}(?:\s+{_NUMSEQ_W}\s+{_KOP_W})?)?",
     re.IGNORECASE,
 )
 
+_RUB_TOKENS = {"рублей", "рубля", "рубль", "руб", "р", "byn"}
+_KOP_TOKENS = {"копеек", "копейки", "копейка", "коп"}
 
-def normalize_amount(text: str | None) -> Decimal | None:
-    """«1 250,50» → 1250.50; «1.5к» → 1500; «пятьсот» → 500; «-500» → -500. Не нашли — None."""
-    if not text:
+
+def _kopecks(raw: str) -> Decimal | None:
+    """Копейки: целое 0..99, иначе None (дробные и ≥ 100 не округляем молча)."""
+    try:
+        value = Decimal(raw.replace(",", "."))
+    except InvalidOperation:
         return None
-    m = AMOUNT_RE.search(text)
-    if m:
-        raw = m.group("num").replace(" ", "").replace(" ", "").replace(",", ".")
-        try:
-            value = Decimal(raw)
-        except InvalidOperation:
-            return None
-        if m.group("mult"):
-            value *= 1000
-        if m.group("sign"):
-            value = -value
-        return value.quantize(Decimal("0.01"))
-    # прописью: «пятьсот», «две тысячи триста», «полторы тысячи»
+    if value != value.to_integral_value() or not 0 <= value < 100:
+        return None
+    return value / 100
+
+
+def _words_value(words: list[str]) -> Decimal | None:
+    """Число прописью: «две тысячи триста» → 2300, «полторы тысячи» → 1500; чисел нет — None."""
     total, current, found = Decimal(0), Decimal(0), False
-    for word in re.findall(r"[а-яё]+", text.lower()):
+    for word in words:
         if word in ("полтора", "полторы"):
             current += Decimal("1.5")
             found = True
@@ -93,10 +107,85 @@ def normalize_amount(text: str | None) -> Decimal | None:
             found = True
         elif word in _MULTIPLIERS and found:
             total += max(current, 1) * _MULTIPLIERS[word]
-            current = 0
-    if not found:
+            current = Decimal(0)
+    return total + current if found else None
+
+
+def _normalize_words(text: str) -> Decimal | None:
+    """Прописью: рубли и копейки считаются раздельно по слову-разделителю («рублей» / «копеек»)."""
+    rub: list[str] = []
+    kop: list[str] = []
+    seen_rub = seen_kop = False
+    for word in re.findall(r"[а-яёa-z]+", text.lower()):
+        if word in _RUB_TOKENS and not seen_rub:
+            seen_rub = True
+        elif word in _KOP_TOKENS or (word == "к" and seen_rub):
+            seen_kop = True
+            break
+        else:
+            (kop if seen_rub else rub).append(word)
+    if not seen_kop:
+        value = _words_value(rub)
+        return None if value is None else value.quantize(Decimal("0.01"))
+    if seen_rub:
+        rub_value = _words_value(rub)
+        kop_value = _words_value(kop)
+        if rub_value is None:
+            return None
+        kopecks = Decimal(0) if kop_value is None else _kopecks(str(kop_value))
+        return None if kopecks is None else (rub_value + kopecks).quantize(Decimal("0.01"))
+    kop_value = _words_value(rub)  # только копейки: «пятьдесят копеек»
+    kopecks = None if kop_value is None else _kopecks(str(kop_value))
+    return None if kopecks is None else kopecks.quantize(Decimal("0.01"))
+
+
+def _normalize_digits(m: re.Match[str]) -> Decimal | None:
+    raw = re.sub(r"[\s  ]", "", m.group("num")).replace(",", ".")
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
         return None
-    return (total + current).quantize(Decimal("0.01"))
+    if m.group("konly"):  # «50 копеек» → 0.50
+        value = _kopecks(raw)
+        if value is None:
+            return None
+    else:
+        if m.group("mult"):
+            value *= 1000
+        if m.group("add"):  # «2 тыс 300 руб»
+            value += Decimal(m.group("add"))
+        if m.group("kop"):
+            kopecks = _kopecks(m.group("kop"))
+            if kopecks is None or "." in raw:
+                return None
+            value += kopecks
+    if m.group("sign"):
+        value = -value
+    return value.quantize(Decimal("0.01"))
+
+
+def normalize_amount(text: str | None) -> Decimal | None:
+    """«1 250,50» → 1250.50; «150 р. 50 коп.» → 150.50; «1.5к» → 1500; «пятьсот» → 500; «-500» → -500.
+
+    Не нашли или копейки некорректны (≥ 100, дробные) — None.
+    """
+    if not text:
+        return None
+    m = AMOUNT_RE.search(text)
+    if m:
+        return _normalize_digits(m)
+    return _normalize_words(text)
+
+
+def find_amount_span(text: str) -> tuple[int, int] | None:
+    """Где в тексте сумма целиком (с рублёвыми и копеечными словами): (start, end). Нет суммы — None."""
+    m = AMOUNT_RE.search(text)
+    if m:
+        return m.span()
+    w = WORD_AMOUNT_RE.search(text)
+    if w and normalize_amount(w.group(0)) is not None:
+        return w.span()
+    return None
 
 
 # ---------- Период ----------

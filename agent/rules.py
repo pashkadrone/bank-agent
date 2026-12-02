@@ -9,9 +9,9 @@ import re
 from collections.abc import Sequence
 
 from agent.intents import (
-    AMOUNT_RE,
     Intent,
     IntentType,
+    find_amount_span,
     normalize_amount,
     normalize_period,
 )
@@ -161,12 +161,6 @@ _PERIOD_RE = re.compile(
     re.IGNORECASE,
 )
 _PURPOSE_RE = re.compile(r"\bза\s+(?P<what>[^,.;!?]+)", re.IGNORECASE)
-_WORD_NUM_RE = re.compile(
-    r"(?:(?:ноль|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|двадцать|тридцать|сорок|"
-    r"пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто|сто|двести|триста|четыреста|пятьсот|шестьсот|"
-    r"семьсот|восемьсот|девятьсот|тысяч[аи]?)(?:\s+|\b))+",
-    re.IGNORECASE,
-)
 
 
 def _extract_period(message: str) -> tuple[str | None, str | None]:
@@ -179,14 +173,12 @@ def _extract_period(message: str) -> tuple[str | None, str | None]:
 
 
 def _extract_amount(message: str) -> tuple[str | None, str | None]:
-    """Вернуть (amount_text, сообщение без суммы)."""
-    m = AMOUNT_RE.search(message)
-    if m:
-        return m.group(0).strip(), message[: m.start()] + " " + message[m.end() :]
-    w = _WORD_NUM_RE.search(message)
-    if w and normalize_amount(w.group(0)) is not None:
-        return w.group(0).strip(), message[: w.start()] + " " + message[w.end() :]
-    return None, None
+    """Вернуть (amount_text, сообщение без суммы). Сумма вырезается целиком: с рублями и копейками."""
+    span = find_amount_span(message)
+    if span is None:
+        return None, None
+    start, end = span
+    return message[start:end].strip(), message[:start] + " " + message[end:]
 
 
 def _leftover_counterparty(rest: str) -> str | None:
