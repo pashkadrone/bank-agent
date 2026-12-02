@@ -30,6 +30,16 @@
     0 -2px 8px rgba(15, 23, 28, 0.08);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* Палитра «Матовое стекло» для Помощника и шторки «Чаты» (F-15) */
+  --frost-bg: #eef6f1;
+  --frost-ink: #052e16;
+  --frost-muted: rgba(6, 78, 59, 0.68);
+  --frost-accent: #059669;
+  --frost-accent-hover: #047857;
+  --frost-surface: rgba(255, 255, 255, 0.62);
+  --frost-border: rgba(255, 255, 255, 0.85);
+  --frost-shadow: 0 8px 24px rgba(5, 46, 22, 0.06);
+
   font-family: -apple-system, BlinkMacSystemFont, Roboto, 'Segoe UI', sans-serif;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -390,6 +400,15 @@ body,
 
 .btn-secondary:active:not(:disabled) {
   transform: scale(0.985);
+}
+
+/* Базовая поверхность «матового стекла» (F-15) */
+.frost {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px rgba(5, 46, 22, 0.06);
 }
 
 /* =========================================================
@@ -902,34 +921,47 @@ body,
 }
 
 .fab-assistant-pill {
-  padding: 7px 12px;
+  padding: 7px 13px;
   border-radius: 999px;
-  background: var(--tabbar);
-  color: var(--surface);
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #052e16;
   font-size: 12px;
   font-weight: 600;
   box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.2),
-    0 1px 3px rgba(0, 0, 0, 0.12);
-  transition: transform 0.15s ease, opacity 0.15s ease;
+    0 6px 18px rgba(5, 46, 22, 0.14),
+    0 1px 3px rgba(5, 46, 22, 0.08);
+  transition: transform 0.15s ease, background 0.15s ease;
 }
 
 .fab-assistant-circle {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--surface);
+  background: #059669;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(15, 59, 69, 0.22);
-  transition: transform 0.15s ease, background 0.15s ease;
+  box-shadow:
+    0 6px 18px rgba(5, 150, 105, 0.34),
+    0 2px 6px rgba(5, 46, 22, 0.16);
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .fab-assistant:hover .fab-assistant-circle {
   transform: scale(1.05);
-  background: var(--accent-dark);
+  background: #047857;
+  box-shadow:
+    0 8px 22px rgba(4, 120, 87, 0.38),
+    0 2px 6px rgba(5, 46, 22, 0.18);
+}
+
+.fab-assistant:hover .fab-assistant-pill {
+  background: rgba(255, 255, 255, 0.95);
 }
 
 .fab-assistant:active .fab-assistant-circle {

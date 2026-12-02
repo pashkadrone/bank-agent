@@ -1,13 +1,15 @@
-/* Панель прозрачности «Как я это сделал» (F-05) */
+/* Панель прозрачности «Как я это сделал» (F-05, адаптирована под F-15 «Матовое стекло») */
 .trace-view {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  background: var(--surface);
-  border: 1px solid rgba(15, 59, 69, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 8px 24px rgba(5, 46, 22, 0.06);
 }
 
 .trace-toggle {
@@ -20,7 +22,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--text);
+  color: #052e16;
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -30,8 +32,8 @@
 }
 
 .trace-toggle:hover {
-  background: rgba(33, 161, 154, 0.06);
-  color: var(--accent);
+  background: rgba(5, 150, 105, 0.08);
+  color: #047857;
 }
 
 .trace-toggle:active {

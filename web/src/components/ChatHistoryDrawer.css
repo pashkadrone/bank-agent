@@ -1,0 +1,470 @@
+/* Оверлей истории чатов в стиле матового стекла (задача F-15) */
+
+@keyframes chd-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chat-history-drawer {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: #eef6f1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #052e16;
+  animation: chd-drawer-in 210ms var(--ease-smooth, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+/* Декоративные размытые пятна под матовым стеклом */
+.chd-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(42px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.chd-blob--emerald {
+  width: 210px;
+  height: 210px;
+  top: -48px;
+  right: -52px;
+  background: rgba(134, 239, 172, 0.58);
+}
+
+.chd-blob--mint {
+  width: 220px;
+  height: 220px;
+  bottom: 36px;
+  left: -68px;
+  background: rgba(94, 234, 212, 0.46);
+}
+
+/* Базовая поверхность матового стекла */
+.chat-history-drawer .frost {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 4px 16px rgba(5, 46, 22, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+/* Верхняя панель заголовка и действий */
+.chd-header {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 10px;
+}
+
+.chd-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #052e16;
+}
+
+.chd-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chd-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 9999px;
+  background: #059669;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow:
+    0 4px 12px rgba(5, 150, 105, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.chd-new-btn:hover {
+  background: #047857;
+  box-shadow:
+    0 5px 14px rgba(4, 120, 87, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.chd-new-btn:active {
+  transform: scale(0.97);
+}
+
+.chd-new-btn:focus-visible,
+.chd-close-btn:focus-visible,
+.chd-search-clear:focus-visible,
+.chd-card:focus-visible,
+.chd-nav-pill:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: 2px;
+}
+
+.chd-close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+  color: #052e16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+
+.chd-close-btn:hover {
+  background: rgba(255, 255, 255, 0.84);
+}
+
+.chd-close-btn:active {
+  transform: scale(0.95);
+}
+
+/* Поле поиска по чатам */
+.chd-search-wrap {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  padding: 0 14px 10px;
+}
+
+.chd-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 13px;
+  border-radius: 9999px;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chd-search-box:focus-within {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(5, 150, 105, 0.45);
+  box-shadow:
+    0 0 0 3px rgba(5, 150, 105, 0.12),
+    0 4px 14px rgba(5, 46, 22, 0.06);
+}
+
+.chd-search-icon {
+  color: rgba(6, 78, 59, 0.56);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chd-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #052e16;
+  outline: none;
+}
+
+.chd-search-input::placeholder {
+  color: rgba(6, 78, 59, 0.5);
+}
+
+.chd-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.chd-search-clear {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: rgba(6, 78, 59, 0.09);
+  color: rgba(5, 46, 22, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.chd-search-clear:hover {
+  background: rgba(6, 78, 59, 0.16);
+  color: #052e16;
+}
+
+.chd-search-clear:active {
+  transform: scale(0.94);
+}
+
+/* Прокручиваемый список карточек диалогов */
+.chd-list {
+  position: relative;
+  z-index: 1;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(6, 78, 59, 0.18) transparent;
+}
+
+.chd-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chd-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chd-list::-webkit-scrollbar-thumb {
+  background: rgba(6, 78, 59, 0.18);
+  border-radius: 999px;
+}
+
+.chd-card {
+  width: 100%;
+  border-radius: 18px;
+  padding: 12px 13px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  font-family: inherit;
+  color: #052e16;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.12s ease,
+    box-shadow 0.15s ease;
+}
+
+.chd-card:hover {
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 6px 18px rgba(5, 46, 22, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.chd-card:active {
+  transform: scale(0.985);
+}
+
+.chat-history-drawer .chd-card--active {
+  border: 1.5px solid rgba(5, 150, 105, 0.55);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 6px 20px rgba(5, 150, 105, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+/* Статус-бейдж слева 36x36 */
+.chd-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chd-badge--approved {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.25);
+}
+
+.chd-badge--pending {
+  background: #f59e0b;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.25);
+}
+
+.chd-badge--error {
+  background: #cbd5e1;
+  color: #475569;
+}
+
+.chd-badge--forecast {
+  background: #14b8a6;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(20, 184, 166, 0.24);
+}
+
+.chd-badge--default {
+  background: #ffffff;
+  border: 1.5px solid #059669;
+  color: #059669;
+}
+
+.chd-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chd-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chd-card-title {
+  min-width: 0;
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #052e16;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chd-card-time {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(6, 78, 59, 0.62);
+}
+
+.chd-card-subtitle {
+  font-size: 12px;
+  line-height: 1.3;
+  color: rgba(6, 78, 59, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Пустое состояние поиска */
+.chd-empty {
+  border-radius: 18px;
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(6, 78, 59, 0.72);
+}
+
+/* Нижняя панель быстрой навигации */
+.chd-bottom-nav {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin: 0 14px 12px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chd-client-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(5, 150, 105, 0.14);
+  border: 1px solid rgba(5, 150, 105, 0.26);
+  color: #052e16;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.chd-nav-pills {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chd-nav-pill {
+  border: 1px solid rgba(5, 150, 105, 0.14);
+  border-radius: 9999px;
+  padding: 6px 9px;
+  background: rgba(255, 255, 255, 0.65);
+  color: #052e16;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.chd-nav-pill:hover {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.34);
+  color: #047857;
+}
+
+.chd-nav-pill:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-history-drawer {
+    animation: none;
+  }
+
+  .chd-new-btn,
+  .chd-close-btn,
+  .chd-search-box,
+  .chd-search-clear,
+  .chd-card,
+  .chd-nav-pill {
+    transition: none;
+  }
+}

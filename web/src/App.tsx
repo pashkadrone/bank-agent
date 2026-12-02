@@ -1,4 +1,4 @@
-// Каркас мобильного приложения «СберБизнес» с AI-помощником (F-01, F-02, F-03).
+// Каркас мобильного приложения «СберБизнес» с чатом «Помощник» (F-01 — F-15).
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import { PhoneFrame } from './components/PhoneFrame'
@@ -21,6 +21,17 @@ export default function App() {
   const [clientId, setClientId] = useState<number>(DEFAULT_CLIENT_ID)
   const chat = useAssistantChat(clientId)
 
+  const approvedCount = useMemo(
+    () =>
+      chat.threads.reduce(
+        (sum, thread) =>
+          sum +
+          Object.values(thread.decisions).filter((decision) => decision === 'approved').length,
+        0,
+      ),
+    [chat.threads],
+  )
+
   useEffect(() => {
     let cancelled = false
     api
@@ -38,7 +49,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [approvedCount])
 
   const currentClient = useMemo(
     () => clients.find((c) => c.id === clientId) ?? clients[0] ?? null,
@@ -77,7 +88,14 @@ export default function App() {
         return <InfoScreen />
       case 'create':
       case 'assistant':
-        return <AssistantScreen chat={chat} onBack={() => setScreen('home')} />
+        return (
+          <AssistantScreen
+            chat={chat}
+            client={currentClient}
+            onBack={() => setScreen('home')}
+            onNavigate={(tab) => setScreen(tab)}
+          />
+        )
     }
   }
 

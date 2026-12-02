@@ -279,14 +279,16 @@
 
 /* Компактная read-only карточка черновика в истории чата */
 .draft-card {
-  background: var(--surface);
-  border: 1px solid #e3e8ec;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-radius: var(--radius-card);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 8px 24px rgba(5, 46, 22, 0.06);
 }
 
 .draft-card-top {
@@ -300,26 +302,26 @@
 .draft-card-amount {
   font-size: 16px;
   font-weight: 700;
-  color: var(--text);
+  color: #052e16;
   font-variant-numeric: tabular-nums;
 }
 
 .draft-card-currency {
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-muted);
+  color: rgba(6, 78, 59, 0.68);
 }
 
 .draft-card-recipient {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text);
+  color: #052e16;
   line-height: 1.35;
 }
 
 .draft-card-purpose {
   font-size: 12px;
-  color: var(--text-muted);
+  color: rgba(6, 78, 59, 0.72);
   line-height: 1.35;
   word-break: break-word;
 }
@@ -336,16 +338,16 @@
 }
 
 .draft-status-pill--approved {
-  background: rgba(33, 161, 154, 0.14);
-  color: var(--accent-dark);
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
 }
 
 .draft-status-pill--cancelled {
-  background: rgba(181, 69, 73, 0.1);
+  background: rgba(181, 69, 73, 0.12);
   color: #8f474a;
 }
 
 .draft-status-pill--pending {
-  background: var(--surface-muted);
-  color: var(--text-muted);
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
 }
