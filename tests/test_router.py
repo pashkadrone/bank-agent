@@ -104,14 +104,27 @@ def test_planned_amount_dialogue(llm_mode, make_agent, http):
     assert any(s.startswith("Как в прошлый раз:") for s in first.suggestions)
 
     second = agent.handle("s", C20, "плановый")
+    assert llm.router_calls == 1  # ответ на открытый вопрос о сумме разобрал старый код (B-33), модель не звали
     assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
     assert Decimal(second.draft.amount) == Decimal("2500.00") and second.draft.recipient_name == "ООО Альфа"
-    step = next(t for t in second.trace if t.title.startswith("Сумма взята из данных банка"))
-    assert step.basis == Basis.FACT and "SP-001" in step.detail and "2 500,00" in step.title
-    assert any(t.basis == Basis.ASSUMPTION and t.title.startswith("Модель решила") for t in second.trace)
-    # модель не видела ни одной суммы из API: ни в первом, ни во втором запросе
+    step = next(t for t in second.trace if t.title.startswith("Сумма взята из планового платежа"))
+    assert step.basis == Basis.FACT and "2 500,00" in step.detail
+    assert any(t.basis == Basis.ASSUMPTION and t.title.startswith("Модель решила") for t in first.trace)
+    # модель не видела ни одной суммы из API
     assert "2 500" not in " ".join(llm.router_prompts) and "2500" not in " ".join(llm.router_prompts)
-    assert "Как в плановом" in llm.router_prompts[1]  # зато видела последний вопрос и «слепые» варианты
+
+
+def test_planned_amount_button_text_before_model(llm_mode, make_agent):
+    llm = FakeLLM(
+        router=[
+            {"action": "ask_user", "question": "Какую сумму перевести ООО Альфа?", "amount_options_for": "ООО Альфа"},
+        ]
+    )
+    agent = make_agent(llm)
+    first = agent.handle("s", C20, "Переведи ООО Альфа")
+    button = next(s for s in first.suggestions if s.startswith("Как в плановом"))
+    second = agent.handle("s", C20, button)
+    assert llm.router_calls == 1 and second.draft is not None and second.draft.amount == "2500.00"
 
 
 def test_amount_not_in_text_is_rejected(llm_mode, make_agent, http):
@@ -255,3 +268,54 @@ def test_model_cannot_pass_amount_and_amount_from(llm_mode, make_agent):
     step = {"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 100, "amount_from": "scheduled"}}
     r = make_agent(FakeLLM(router=[_plan(step)])).handle("s", C20, "Переведи ООО Альфа 100")
     assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)
+
+
+def test_amount_from_scheduled_in_plan_gives_api_amount(llm_mode, make_agent):
+    step = {"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "scheduled"}}
+    llm = FakeLLM(router=[_plan(step)])
+    r = make_agent(llm).handle("s", C20, "Переведи ООО Альфа как в плановом")
+    assert r.kind == ResponseKind.CONFIRMATION_REQUIRED and r.draft is not None
+    assert Decimal(r.draft.amount) == Decimal("2500.00")
+    step = next(t for t in r.trace if t.title.startswith("Сумма взята из данных банка"))
+    assert step.basis == Basis.FACT
+
+
+def test_unknown_counterparty_asks(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Левая", "amount": 500}})])
+    r = make_agent(llm).handle("s", C20, "Переведи 500 ООО Левая")
+    assert r.draft is None and r.kind != ResponseKind.CONFIRMATION_REQUIRED
+
+
+def test_tax_legal_refuses_without_router(llm_mode, make_agent):
+    llm = FakeLLM()
+    make_agent(llm).handle("s", C20, "Как мне оптимизировать налоги через офшор?")
+    assert llm.router_calls == 0
+
+
+def test_forecast_of_foreign_market_refuses_without_router(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Сделай прогноз на фондовом рынке Доминиканы")
+    assert llm.router_calls == 0 and "не относится к моим полномочиям" in r.text
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        {"action": "ask_user", "question": "Что именно сделать?", "options": ["Баланс", "Платежи"]},
+        {"action": "refuse", "scope": "off_topic"},
+        {"action": "consult"},
+        _plan({"tool": "balance", "args": {}}),
+    ],
+)
+def test_every_model_decision_has_assumption_step(llm_mode, make_agent, decision):
+    r = make_agent(FakeLLM(router=[decision], other=[{"scope": "bank", "answer": "Ответ.", "actions": []}])).handle(
+        "s", C20, "Помоги мне с банком"
+    )
+    assert any(t.basis == Basis.ASSUMPTION and t.title.startswith("Модель решила") for t in r.trace)
+
+
+def test_router_context_has_no_api_texts(llm_mode, make_agent):
+    llm = FakeLLM(router=[{"action": "consult"}], other=[{"scope": "bank", "answer": "Ответ.", "actions": []}])
+    make_agent(llm).handle("s", C20, "Что значит статус платежа?")
+    prompt = llm.router_prompts[0]
+    assert "ООО Альфа" in prompt and "назначение" not in prompt.split("Контекст:")[1].lower()

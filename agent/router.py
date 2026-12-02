@@ -330,7 +330,7 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     """True — модель не вызываем, работает прежний детерминированный код: «да»/«нет»/SMS, объяснение, повтор
     после ошибки, быстрый отказ по теме. Подпись так и остаётся за кнопкой/«да» и SMS-кодом."""
     from agent.consultant import classify_scope
-    from agent.core import OTP_CODE_RE, OTP_RESEND_RE, RETRY_PHRASES
+    from agent.core import OTP_CODE_RE, OTP_RESEND_RE, RETRY_PHRASES, amount_reference
     from agent.intents import IntentType
     from agent.rules import explain_request, parse_rules
 
@@ -338,6 +338,8 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
         return True
     if OTP_CODE_RE.fullmatch(plain.replace(" ", "")) or OTP_RESEND_RE.search(plain):
         return True
+    if state.partial is not None and state.awaiting == "amount" and amount_reference(plain) is not None:
+        return True  # ответ «плановый»/«так же» на открытый вопрос о сумме — старый код (B-33), модель не нужна
     rules_with_draft = parse_rules(message, counterparties=names, pending_draft=True)
     if rules_with_draft is not None and rules_with_draft.type in (
         IntentType.CONFIRM_YES,
@@ -418,6 +420,13 @@ def _ask(agent: Any, state: Any, bank: Any, ctx: Any, trace: Any, d: Decision, q
     text = question or d.question
     trace.add(StepKind.CLARIFY, "Спросил пользователя", text, Basis.GAP)
     state.router_masked = [*masked, *d.options][:MAX_OPTIONS]
+    if (
+        d.amount_options_for
+    ):  # вопрос о сумме = обычный незавершённый платёж: «плановый»/число разберёт старый код (B-33)
+        from agent.core import PartialPayment
+
+        state.partial = PartialPayment(counterparty=d.amount_options_for)
+        state.awaiting = "amount"
     return AgentResponse(kind=ResponseKind.CLARIFICATION, text=text, suggestions=[*shown, *d.options][:MAX_OPTIONS])
 
 
@@ -471,7 +480,9 @@ def execute(agent: Any, state: Any, bank: Any, ctx: Any, session_id: str, messag
     trace.add(StepKind.DECISION, title, d.reason or "причина не указана", Basis.ASSUMPTION, data={"action": d.action})
     if d.action == "consult":
         examples = list(CAPABILITY_EXAMPLES)
-        return consult(message, bank, ctx.documents, agent._llm, trace, state.pending_draft, examples)  # noqa: SLF001
+        response = consult(message, bank, ctx.documents, agent._llm, trace, state.pending_draft, examples)  # noqa: SLF001
+        response.trace = trace.steps
+        return response
     if d.action == "refuse":
         response = _refusal(d.scope, trace, "Решение модели (допущение); текст отказа — шаблон кода.")  # type: ignore[arg-type]
         response.trace = trace.steps
