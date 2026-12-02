@@ -580,9 +580,10 @@ def s15(res: Result) -> None:
         check_words(res, r, e["words"], "составной запрос (заголовки шагов)")
     res.expect(r.draft is None, "появился черновик платежа на запрос-чтение")
     trace = data.get("trace") if isinstance(data, dict) else None
-    first = str((trace[0] if trace else {}).get("title", ""))
+    titles = [str(t.get("title", "")) for t in (trace or [])[:2]]  # в режиме llm первым идёт «Модель решила: …»
     res.expect(
-        first.startswith(e["trace_prefix"]), f"первый шаг трассы «{short(first, 60)}», ждали «{e['trace_prefix']}…»"
+        any(t.startswith(e["trace_prefix"]) for t in titles),
+        f"в первых шагах трассы «{short(' | '.join(titles), 80)}», ждали «{e['trace_prefix']}…»",
     )
     check_not_signed(res, w.new())
     ask_why(res, s)
