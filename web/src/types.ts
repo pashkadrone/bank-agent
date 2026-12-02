@@ -76,6 +76,17 @@ export interface DocumentSummary {
   is_favorite: boolean
 }
 
+export interface MorningBriefing {
+  today: string // ДД.ММ.ГГГГ
+  incoming_count: number
+  incoming_total: string
+  scheduled_count: number
+  scheduled_total: string
+  verdict: 'enough' | 'not_enough' | 'unknown' | string
+  projected_end_balance: string | null
+  currency: string
+}
+
 export type AuditEventType =
   | 'user_message'
   | 'intent'

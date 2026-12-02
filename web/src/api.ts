@@ -6,6 +6,7 @@ import type {
   BankFaultPayload,
   ClientInfo,
   DocumentSummary,
+  MorningBriefing,
   TranscriptionResult,
 } from './types'
 
@@ -52,6 +53,7 @@ export const api = {
   },
   clients: () => getJson<ClientInfo[]>('/api/clients'),
   documents: (clientId: number) => getJson<DocumentSummary[]>(`/api/documents?client_id=${clientId}`),
+  briefing: (clientId: number) => getJson<MorningBriefing>(`/api/briefing?client_id=${clientId}`),
   audit: (limit = 200) => getJson<AuditEvent[]>(`/api/audit?limit=${limit}`),
   bankFaults: async (): Promise<BankFault[]> => {
     const data = await getJson<BankFault[] | { faults?: BankFault[] }>('/bank/_admin/faults')

@@ -77,9 +77,69 @@ def _down_factory(client_id: int) -> BankClient:
 
 def test_bank_down_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server, "bank_factory", _down_factory)
-    for r in (api.get("/api/documents", params={"client_id": CLIENT}), api.get("/api/clients")):
+    endpoints = (
+        api.get("/api/documents", params={"client_id": CLIENT}),
+        api.get("/api/clients"),
+        api.get("/api/briefing", params={"client_id": CLIENT}),
+    )
+    for r in endpoints:
         assert r.status_code == 503
         assert r.json()["detail"].startswith("Банк недоступен: ")
+
+
+def test_incoming_payments_endpoint_and_access(bank: BankClient) -> None:
+    items = bank.get_incoming_payments(date_from="2026-11-24", date_to="2026-11-24")
+    assert len(items) == 3
+    assert all(item["source"] == "synthetic" for item in items)
+    total = sum(Decimal(item["amount"]) for item in items)
+    assert total == Decimal("6170.50")
+    assert bank.get_incoming_payments(date_from="2026-11-25", date_to="2026-11-25") == []
+
+    http = TestClient(mock_app.app)
+    headers = {
+        "Authorization": "Bearer demo-token",
+        "X-Client-Id": str(CLIENT),
+        "X-Request-ID": "req-briefing-test",
+    }
+    denied = http.get("/api/v1/clients/2000000032/incoming-payments", headers=headers)
+    assert denied.status_code == 403
+    bad_range = http.get(
+        f"/api/v1/clients/{CLIENT}/incoming-payments",
+        params={"dateFrom": "2026-11-25", "dateTo": "2026-11-24"},
+        headers=headers,
+    )
+    assert bad_range.status_code == 400
+
+
+def test_morning_briefing_numbers_and_balance_shift(bank: BankClient) -> None:
+    body = api.get("/api/briefing", params={"client_id": CLIENT}).json()
+    assert body["today"] == "24.11.2026"
+    assert body["incoming_count"] == 3
+    assert body["incoming_total"] == "6170.50"
+    assert body["scheduled_count"] == 2
+    assert body["scheduled_total"] == "4340.30"
+    assert body["verdict"] == "enough"
+    assert body["currency"] == "BYN"
+    before_proj = Decimal(body["projected_end_balance"])
+    assert before_proj > Decimal("30000.00")
+
+    doc_id = bank.create_document()
+    bank.patch_document(
+        doc_id,
+        {
+            "COMMON_COLUMNS_CUSTOMER_ACCOUNT": ACCOUNT,
+            "COMMON_COLUMNS_AMOUNT": "100.00",
+            "PAYMENT_PURPOSE": "Оплата",
+            "COMMON_COLUMNS_CONTRAGENT": "ООО АСТРА",
+            "COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER": "200000100",
+            "COMMON_COLUMNS_CONTRAGENT_ACCOUNT": "BY02BPSB30121962750139330000",
+        },
+    )
+    bank.sign_document(doc_id)
+
+    after = api.get("/api/briefing", params={"client_id": CLIENT}).json()
+    # Баланс уменьшился на 100 BYN, и новый ноябрьский платёж учтён в темпе расходов
+    assert Decimal(after["projected_end_balance"]) < before_proj
 
 
 def test_one_failing_client_does_not_break_clients(monkeypatch: pytest.MonkeyPatch, bank: BankClient) -> None:

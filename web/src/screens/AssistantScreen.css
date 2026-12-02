@@ -203,12 +203,12 @@
 
 /* Приветственный экран (пустой диалог) */
 .assistant-welcome {
-  padding: 18px 4px 12px;
+  padding: 14px 4px 10px;
   margin: auto 0;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .welcome-summary {
@@ -257,6 +257,121 @@
   font-weight: 500;
   color: rgba(6, 78, 59, 0.66);
   font-variant-numeric: tabular-nums;
+}
+
+/* Плашка «Утренний брифинг» на стартовом экране Помощника */
+.welcome-briefing {
+  border-radius: 20px;
+  padding: 11px 13px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 20px rgba(5, 46, 22, 0.06);
+}
+
+.welcome-briefing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.welcome-briefing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #047857;
+}
+
+.welcome-briefing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+  flex-shrink: 0;
+}
+
+.welcome-briefing-dot--warn {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2);
+}
+
+.welcome-briefing-date {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(6, 78, 59, 0.56);
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome-briefing-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.44;
+  color: #052e16;
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome-briefing-text strong {
+  font-weight: 600;
+}
+
+.welcome-briefing-amount {
+  color: #047857;
+  font-weight: 600;
+}
+
+.welcome-briefing-muted {
+  color: rgba(6, 78, 59, 0.68);
+}
+
+.welcome-briefing-forecast--ok {
+  color: #047857;
+  font-weight: 700;
+}
+
+.welcome-briefing-forecast--warn {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.welcome-briefing-forecast--muted {
+  color: rgba(6, 78, 59, 0.68);
+  font-weight: 500;
+}
+
+.welcome-briefing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.welcome-briefing-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #047857;
+  cursor: pointer;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.welcome-briefing-link:hover:not(:disabled) {
+  color: #065f46;
+}
+
+.welcome-briefing-link:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .welcome-heading {

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
+import { api } from '../api'
 import { ChatHistoryDrawer } from '../components/ChatHistoryDrawer'
 import { DraftCard } from '../components/DraftCard'
 import { DraftSheet } from '../components/DraftSheet'
@@ -10,8 +11,8 @@ import type { TabId } from '../components/TabBar'
 import { TraceView } from '../components/TraceView'
 import { VoiceRecorderButton } from '../components/VoiceRecorderButton'
 import type { AssistantChatState } from '../hooks/useAssistantChat'
-import type { ClientInfo } from '../types'
-import { formatMoney, shortClientName, sumByCurrency } from '../utils/format'
+import type { ClientInfo, MorningBriefing } from '../types'
+import { formatCents, formatMoney, parseCents, shortClientName, sumByCurrency } from '../utils/format'
 import './AssistantScreen.css'
 
 function formatBubbleText(text: string, hasDraft: boolean): string {
@@ -185,6 +186,39 @@ function pluralAccounts(count: number): string {
   return `${count} счетов`
 }
 
+function pluralIncoming(count: number): string {
+  if (count <= 0) return 'поступлений пока нет'
+  const mod100 = count % 100
+  const mod10 = count % 10
+  if (mod100 >= 11 && mod100 <= 14) return `поступило ${count} платежей`
+  if (mod10 === 1) return `поступил ${count} платёж`
+  if (mod10 >= 2 && mod10 <= 4) return `поступило ${count} платежа`
+  return `поступило ${count} платежей`
+}
+
+function pluralScheduled(count: number): string {
+  if (count <= 0) return 'плановых к оплате нет'
+  const mod100 = count % 100
+  const mod10 = count % 10
+  if (mod10 === 1 && mod100 !== 11) return `к оплате ${count} плановый`
+  return `к оплате ${count} плановых`
+}
+
+function formatSignedForecast(raw: string | null, currency: string): { text: string; tone: 'ok' | 'warn' | 'muted' } {
+  if (raw === null) {
+    return { text: 'недостаточно истории', tone: 'muted' }
+  }
+  const cents = parseCents(raw)
+  const absFormatted = formatCents(Math.abs(cents))
+  if (cents > 0) {
+    return { text: `+${absFormatted} ${currency}`, tone: 'ok' }
+  }
+  if (cents < 0) {
+    return { text: `−${absFormatted} ${currency}`, tone: 'warn' }
+  }
+  return { text: `0,00 ${currency}`, tone: 'ok' }
+}
+
 interface Props {
   chat: AssistantChatState
   client: ClientInfo | null
@@ -198,10 +232,42 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
   const [openDraftId, setOpenDraftId] = useState<string | null>(null)
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null)
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [briefingState, setBriefingState] = useState<{
+    clientId: number
+    data: MorningBriefing
+  } | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const hasMessages = chat.messages.length > 0
+  const clientId = client?.id ?? null
+  const balanceKey = client ? client.accounts.map((a) => a.balance).join('|') : ''
+
+  useEffect(() => {
+    if (clientId === null) return
+    let cancelled = false
+    api
+      .briefing(clientId)
+      .then((data) => {
+        if (cancelled) return
+        setBriefingState({ clientId, data })
+      })
+      .catch(() => {
+        if (cancelled) return
+        setBriefingState(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [clientId, balanceKey])
+
+  const activeBriefing =
+    briefingState && clientId !== null && briefingState.clientId === clientId
+      ? briefingState.data
+      : null
+  const forecastDisplay = activeBriefing
+    ? formatSignedForecast(activeBriefing.projected_end_balance, activeBriefing.currency)
+    : null
 
   useEffect(() => {
     if (chat.messages.length === 0) return
@@ -368,6 +434,63 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
                 </div>
               )}
             </div>
+
+            {activeBriefing && forecastDisplay && (
+              <div className="frost welcome-briefing" role="region" aria-label="Утренний брифинг">
+                <div className="welcome-briefing-header">
+                  <span className="welcome-briefing-badge">
+                    <span
+                      className={`welcome-briefing-dot${activeBriefing.verdict === 'not_enough' ? ' welcome-briefing-dot--warn' : ''}`}
+                      aria-hidden="true"
+                    />
+                    Утренний брифинг
+                  </span>
+                  <span className="welcome-briefing-date">{activeBriefing.today}</span>
+                </div>
+
+                <p className="welcome-briefing-text">
+                  Сегодня:{' '}
+                  <strong>{pluralIncoming(activeBriefing.incoming_count)}</strong>
+                  {activeBriefing.incoming_count > 0 && (
+                    <span className="welcome-briefing-amount">
+                      {' '}
+                      (+{formatMoney(activeBriefing.incoming_total)} {activeBriefing.currency})
+                    </span>
+                  )}
+                  , <strong>{pluralScheduled(activeBriefing.scheduled_count)}</strong>
+                  {activeBriefing.scheduled_count > 0 && (
+                    <span className="welcome-briefing-muted">
+                      {' '}
+                      ({formatMoney(activeBriefing.scheduled_total)} {activeBriefing.currency})
+                    </span>
+                  )}
+                  , прогноз на конец месяца{' '}
+                  <strong className={`welcome-briefing-forecast welcome-briefing-forecast--${forecastDisplay.tone}`}>
+                    {forecastDisplay.text}
+                  </strong>
+                  .
+                </p>
+
+                <div className="welcome-briefing-actions">
+                  <button
+                    type="button"
+                    className="welcome-briefing-link"
+                    disabled={chat.busy}
+                    onClick={() => chat.send('Покажи плановые платежи')}
+                  >
+                    К плановым ›
+                  </button>
+                  <button
+                    type="button"
+                    className="welcome-briefing-link"
+                    disabled={chat.busy}
+                    onClick={() => chat.send('Хватит ли денег до конца месяца?')}
+                  >
+                    Детали прогноза ›
+                  </button>
+                </div>
+              </div>
+            )}
 
             <h1 className="welcome-heading">Чем займёмся сегодня?</h1>
 

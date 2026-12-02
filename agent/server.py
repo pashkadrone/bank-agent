@@ -233,6 +233,65 @@ def documents(client_id: int) -> list[DocumentSummary]:
     return result
 
 
+class MorningBriefing(BaseModel):
+    """Утренний брифинг на стартовом экране Помощника: только факты API и расчёт на Decimal (без LLM)."""
+
+    today: str  # ДД.ММ.ГГГГ
+    incoming_count: int
+    incoming_total: str
+    scheduled_count: int
+    scheduled_total: str
+    verdict: str  # enough | not_enough | unknown
+    projected_end_balance: str | None
+    currency: str = "BYN"
+
+
+@app.get("/api/briefing")
+def briefing(client_id: int) -> MorningBriefing:
+    """Сводка дня для клиента: поступления за сегодня, плановые до конца месяца и прогноз остатка."""
+    from decimal import Decimal, InvalidOperation
+
+    from agent.forecast import forecast, money
+    from agent.intents import today as demo_today
+
+    day = demo_today()
+    iso = day.isoformat()
+    try:
+        bank = bank_factory(client_id)
+        info = bank.get_client()
+        balances = [bank.get_balance(acc) for acc in info.accounts]
+        docs = bank.get_documents(limit=100)
+        scheduled = bank.get_scheduled_payments(date_from=iso)
+        incoming = bank.get_incoming_payments(date_from=iso, date_to=iso)
+    except BankError as exc:
+        raise _bank_unavailable(exc) from exc
+
+    inc_byn = []
+    inc_sum = Decimal("0.00")
+    for row in incoming:
+        if str(row.get("currency") or "BYN") != "BYN":
+            continue
+        try:
+            amt = Decimal(str(row.get("amount", "0")))
+        except InvalidOperation:
+            continue
+        if amt.is_finite() and amt > 0:
+            inc_byn.append(row)
+            inc_sum += amt
+
+    res = forecast(balances, docs, day, scheduled)
+    projected = f"{money(res.projected_end_balance):.2f}" if res.projected_end_balance is not None else None
+    return MorningBriefing(
+        today=day.strftime("%d.%m.%Y"),
+        incoming_count=len(inc_byn),
+        incoming_total=f"{money(inc_sum):.2f}",
+        scheduled_count=len(res.scheduled),
+        scheduled_total=f"{money(res.known_outflow):.2f}",
+        verdict=res.verdict,
+        projected_end_balance=projected,
+    )
+
+
 @app.get("/api/audit")
 def audit(limit: int = 200) -> list[AuditEvent]:
     return read_events(limit=limit)

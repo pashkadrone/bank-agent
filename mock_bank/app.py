@@ -409,6 +409,7 @@ def get_documents(
 # ---------- B-14: плановые платежи (D-012, наше расширение API) ----------
 
 SCHEDULED: dict[str, list[dict]] = _load("scheduled_payments.json")  # синтетика; не мутируется
+INCOMING: dict[str, list[dict]] = _load("incoming_payments.json")  # синтетика входящих поступлений для брифинга
 
 
 @app.get("/api/v1/clients/{client_id}/scheduled-payments")
@@ -431,6 +432,28 @@ def get_scheduled_payments(client_id: int, request: Request, dateFrom: str | Non
             continue
         result.append(copy.deepcopy(rec))  # копия: вызывающий не должен менять фикстуры
     return sorted(result, key=lambda r: (r["due_date"], r["id"]))
+
+
+@app.get("/api/v1/clients/{client_id}/incoming-payments")
+def get_incoming_payments(client_id: int, request: Request, dateFrom: str | None = None, dateTo: str | None = None):
+    """Входящие поступления клиента (синтетика для «Утреннего брифинга»): фильтр по date включительно."""
+    denied = check_client_access(request, client_id)
+    if denied:
+        return denied
+    try:
+        date_from = parse_query_date(dateFrom, "dateFrom")
+        date_to = parse_query_date(dateTo, "dateTo")
+    except ValueError as e:
+        return api_error(request, 400, "Bad Request", str(e))
+    if date_from and date_to and date_from > date_to:
+        return api_error(request, 400, "Bad Request", "Дата dateFrom не может быть позже dateTo")
+    result = []
+    for rec in INCOMING.get(str(client_id), []):
+        rec_date = date.fromisoformat(rec["date"])
+        if (date_from and rec_date < date_from) or (date_to and rec_date > date_to):
+            continue
+        result.append(copy.deepcopy(rec))
+    return sorted(result, key=lambda r: (r["date"], r["id"]))
 
 
 def today() -> date:
