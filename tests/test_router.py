@@ -1,0 +1,257 @@
+"""D-016: режим AGENT_MODE=llm — модель выбирает действие, код проверяет. FakeLLM, без сети."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent.bank_client import BankClient
+from agent.core import BankAgent
+from agent.llm import LLMClient
+from contracts.agent import Basis, ResponseKind
+from mock_bank import app as mock_bank
+
+C20 = 2000000020
+ROUTER_MARK = "маршрутизатор банковского ассистента"
+
+
+class FakeLLM(LLMClient):
+    """Ответы роутера и всех остальных вызовов (консультант, разбор) — раздельными очередями."""
+
+    def __init__(self, router: list[Any] | None = None, other: list[Any] | None = None) -> None:
+        self.model = "fake"
+        self.router = list(router or [])
+        self.other = list(other or [])
+        self.router_calls = 0
+        self.other_calls = 0
+        self.router_prompts: list[str] = []
+        outer = self
+
+        class _Completions:
+            def create(self, **kw: Any) -> Any:
+                is_router = ROUTER_MARK in kw["messages"][0]["content"]
+                if is_router:
+                    outer.router_calls += 1
+                    outer.router_prompts.append("\n".join(m["content"] for m in kw["messages"]))
+                    queue = outer.router
+                else:
+                    outer.other_calls += 1
+                    queue = outer.other
+                item = queue.pop(0) if queue else {}
+                content = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+        chat = SimpleNamespace(completions=_Completions())
+        self._client = SimpleNamespace(chat=chat, with_options=lambda **_: SimpleNamespace(chat=chat))
+
+    def extract(self, message, counterparties):  # type: ignore[no-untyped-def]
+        from agent.llm import LLMUnavailable
+
+        raise LLMUnavailable("в тесте разбор правилами")
+
+
+@pytest.fixture
+def http(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("DEMO_TODAY", "2026-11-24")
+    mock_bank.reset_state()
+    return TestClient(mock_bank.app)
+
+
+@pytest.fixture
+def make_agent(http):
+    def make(llm: FakeLLM) -> BankAgent:
+        return BankAgent(bank_factory=lambda cid, sid: BankClient(cid, session_id=sid, http=http), llm=llm)
+
+    return make
+
+
+@pytest.fixture
+def llm_mode(monkeypatch):
+    monkeypatch.setenv("AGENT_MODE", "llm")
+
+
+def _plan(*steps: dict[str, Any], reason: str = "тест") -> dict[str, Any]:
+    return {"action": "run_plan", "steps": list(steps), "reason": reason}
+
+
+def _titles(response) -> str:  # type: ignore[no-untyped-def]
+    return " | ".join(t.title for t in response.trace)
+
+
+def test_planned_amount_dialogue(llm_mode, make_agent, http):
+    llm = FakeLLM(
+        router=[
+            {
+                "action": "ask_user",
+                "question": "Какую сумму перевести ООО Альфа?",
+                "options": [],
+                "amount_options_for": "ООО Альфа",
+                "reason": "сумма не названа",
+            },
+            _plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "scheduled"}}),
+        ]
+    )
+    agent = make_agent(llm)
+    first = agent.handle("s", C20, "Переведи ООО Альфа")
+    assert first.kind == ResponseKind.CLARIFICATION
+    assert any(s.startswith("Как в плановом: 2 500,00 BYN") for s in first.suggestions)
+    assert any(s.startswith("Как в прошлый раз:") for s in first.suggestions)
+
+    second = agent.handle("s", C20, "плановый")
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert Decimal(second.draft.amount) == Decimal("2500.00") and second.draft.recipient_name == "ООО Альфа"
+    step = next(t for t in second.trace if t.title.startswith("Сумма взята из данных банка"))
+    assert step.basis == Basis.FACT and "SP-001" in step.detail and "2 500,00" in step.title
+    assert any(t.basis == Basis.ASSUMPTION and t.title.startswith("Модель решила") for t in second.trace)
+    # модель не видела ни одной суммы из API: ни в первом, ни во втором запросе
+    assert "2 500" not in " ".join(llm.router_prompts) and "2500" not in " ".join(llm.router_prompts)
+    assert "Как в плановом" in llm.router_prompts[1]  # зато видела последний вопрос и «слепые» варианты
+
+
+def test_amount_not_in_text_is_rejected(llm_mode, make_agent, http):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 777}})])
+    agent = make_agent(llm)
+    r = agent.handle("s", C20, "Переведи ООО Альфа")
+    assert r.kind == ResponseKind.CLARIFICATION and r.draft is None
+    assert "сумму" in r.text and "ООО Альфа" in r.text
+    assert "777" not in r.text
+    docs = BankClient(C20, http=http).get_documents()
+    assert not any(d.status.id == 17010 for d in docs)
+
+
+def test_amount_from_text_is_accepted(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 300}})])
+    r = make_agent(llm).handle("s", C20, "Переведи ООО Альфа 300 за консультацию")
+    assert r.kind == ResponseKind.CONFIRMATION_REQUIRED and r.draft is not None and r.draft.amount == "300.00"
+
+
+def test_garbage_falls_back_to_rules(llm_mode, make_agent):
+    llm = FakeLLM(router=["это не json вообще"])
+    r = make_agent(llm).handle("s", C20, "Сколько у меня денег?")
+    assert llm.router_calls == 1
+    assert r.kind == ResponseKind.ANSWER and "Всего на счетах" in r.text
+    assert any(t.title == "Модель не справилась — сработали правила" and t.basis == Basis.GAP for t in r.trace)
+
+
+def test_yes_with_open_draft_does_not_call_model(llm_mode, make_agent, http):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}})])
+    agent = make_agent(llm)
+    draft = agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
+    assert draft.kind == ResponseKind.CONFIRMATION_REQUIRED
+    assert llm.router_calls == 1
+    done = agent.handle("s", C20, "да")
+    assert llm.router_calls == 1  # «да» обработал старый код
+    assert done.kind == ResponseKind.ANSWER and "Принят банком" in done.text
+
+
+def test_no_with_open_draft_does_not_call_model(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}})])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
+    r = agent.handle("s", C20, "нет")
+    assert llm.router_calls == 1 and "не отправлен" in r.text
+
+
+@pytest.mark.parametrize("tool", ["sign", "transfer", "confirm"])
+def test_unknown_tool_is_rejected(llm_mode, make_agent, http, tool):
+    llm = FakeLLM(router=[_plan({"tool": tool, "args": {"counterparty": "ООО Альфа", "amount": 500}})])
+    agent = make_agent(llm)
+    before = {d.id: d.status.id for d in BankClient(C20, http=http).get_documents()}
+    r = agent.handle("s", C20, "Подпиши платёж ООО Альфа")
+    assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)
+    assert r.kind != ResponseKind.CONFIRMATION_REQUIRED
+    after = {d.id: d.status.id for d in BankClient(C20, http=http).get_documents()}
+    assert after == before  # ни подписи, ни нового документа
+
+
+def test_unknown_action_is_rejected(llm_mode, make_agent):
+    llm = FakeLLM(router=[{"action": "sign", "document": 1}])
+    r = make_agent(llm).handle("s", C20, "Сколько у меня денег?")
+    assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)
+
+
+def test_off_topic_refuses_without_router(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Закажи пиццу")
+    assert llm.router_calls == 0
+    assert "не относится к моим полномочиям" in r.text
+
+
+def test_model_refuse_uses_template(llm_mode, make_agent):
+    llm = FakeLLM(router=[{"action": "refuse", "scope": "off_topic", "reason": "не про банк"}])
+    r = make_agent(llm).handle("s", C20, "Посоветуй хорошего врача")
+    assert "не относится к моим полномочиям" in r.text
+    assert any(t.title.startswith("Модель решила: отказать") for t in r.trace)
+
+
+def test_model_consult_calls_consultant(llm_mode, make_agent):
+    llm = FakeLLM(
+        router=[{"action": "consult", "reason": "вопрос о платежах"}],
+        other=[
+            {
+                "scope": "bank",
+                "answer": "Статус показывает, на каком этапе платёж. Откройте раздел платежей.",
+                "actions": [],
+            }
+        ],
+    )
+    r = make_agent(llm).handle("s", C20, "Что значит статус платежа?")
+    assert llm.router_calls == 1 and llm.other_calls >= 1
+    assert r.kind == ResponseKind.ANSWER
+
+
+def test_mode_unset_never_calls_router(make_agent, monkeypatch):
+    monkeypatch.delenv("AGENT_MODE", raising=False)
+    llm = FakeLLM()
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Сколько у меня денег?")
+    agent.handle("s", C20, "Переведи ООО Альфа")
+    assert llm.router_calls == 0
+
+
+def test_mode_rules_never_calls_router(make_agent, monkeypatch):
+    monkeypatch.setenv("AGENT_MODE", "rules")
+    llm = FakeLLM()
+    make_agent(llm).handle("s", C20, "Сколько у меня денег?")
+    assert llm.router_calls == 0
+
+
+def test_multi_step_plan_runs_existing_executor(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}, {"tool": "forecast", "args": {}})])
+    r = make_agent(llm).handle("s", C20, "Сколько у меня денег и хватит ли до конца месяца")
+    assert "1. Остаток" in r.text and "2. Прогноз" in r.text
+    assert any(t.title.startswith("План модели") for t in r.trace)
+
+
+def test_more_than_four_steps_rejected(llm_mode, make_agent):
+    steps = [{"tool": "balance", "args": {}}] * 5
+    r = make_agent(FakeLLM(router=[_plan(*steps)])).handle("s", C20, "Сколько у меня денег")
+    assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)
+
+
+def test_unknown_counterparty_is_not_invented(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Левая", "amount": 500}})])
+    r = make_agent(llm).handle("s", C20, "Переведи 500 на ООО Альфа")
+    assert r.kind != ResponseKind.CONFIRMATION_REQUIRED or (r.draft and r.draft.recipient_name != "ООО Левая")
+
+
+def test_amount_from_without_data_asks(llm_mode, make_agent):
+    # у Гаммы нет планового платежа: число достать нечем → вопрос, а не выдуманная сумма
+    llm = FakeLLM(
+        router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "scheduled"}})]
+    )
+    r = make_agent(llm).handle("s", C20, "Переведи Гамме как в плановом")
+    assert r.kind == ResponseKind.CLARIFICATION and r.draft is None
+    assert any(s.startswith("Как в прошлый раз") for s in r.suggestions)
+
+
+def test_model_cannot_pass_amount_and_amount_from(llm_mode, make_agent):
+    step = {"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 100, "amount_from": "scheduled"}}
+    r = make_agent(FakeLLM(router=[_plan(step)])).handle("s", C20, "Переведи ООО Альфа 100")
+    assert any(t.title == "Модель не справилась — сработали правила" for t in r.trace)

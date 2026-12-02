@@ -16,6 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
+from agent import router
 from agent.bank_client import BankClient, BankError, CallInfo
 from agent.consultant import classify_scope
 from agent.errors import describe_failure, failure_text
@@ -230,6 +231,10 @@ class SessionState:
     otp: OtpChallenge | None = None  # выданный код (без самого кода, кроме demo_code симуляции)
     otp_sends: int = 0  # сколько раз запрашивали код для этого черновика
     confirmation_id: str | None = None  # связывает CONFIRMATION_GRANTED, OTP_SENT, PAYMENT_SIGNED
+    # D-016 (AGENT_MODE=llm): контекст роутера — последние реплики и последний вопрос агента (варианты без сумм из API)
+    router_history: list[tuple[str, str]] = field(default_factory=list)
+    router_question: tuple[str, list[str]] | None = None
+    router_masked: list[str] | None = None
 
 
 @dataclass
@@ -282,8 +287,15 @@ class BankAgent:
 
         ctx = self._load_context(bank)
         account_choice = self._account_choice(state, plain)
+        decision, router_gap = None, None  # D-016: роутер, по умолчанию выключен
+        if router.llm_mode() and not (account_choice is not None and state.awaiting_intent is not None):
+            decision, router_gap = router.route(
+                self, state, ctx, message, plain
+            )
         if account_choice is not None and state.awaiting_intent is not None:
             intent, source = state.awaiting_intent, "context"
+        elif decision is not None:
+            intent, source = Intent(type=IntentType.UNKNOWN, source="router"), "router"
         else:
             intent, source = self._understand(state, message, plain, ctx)
         self._audit_intent(session_id, client_id, intent, source)
@@ -317,6 +329,8 @@ class BankAgent:
             state.last_intent = intent
 
         trace = Trace(carried)
+        if router_gap:
+            trace.add(StepKind.DECISION, "Модель не справилась — сработали правила", router_gap, Basis.GAP)
         if source == "rules_fallback":
             trace.add(
                 StepKind.INTENT,
@@ -335,9 +349,15 @@ class BankAgent:
             )
         planned = None
         can_plan = source not in ("context", SCOPE_SOURCE) and not carried and intent.type not in NOT_PLANNED
-        if self._llm is not None and can_plan:
+        if self._llm is not None and can_plan and decision is None:
             planned = self._try_plan(state, bank, ctx, session_id, message, trace)
-        if planned is not None:
+        if decision is not None:
+            try:
+                response = router.execute(self, state, bank, ctx, session_id, message, decision, trace)
+            except BankError as err:
+                response = self._bank_error(state, intent, err, trace)
+                response.trace = trace.steps
+        elif planned is not None:
             response = planned
         else:
             try:
@@ -352,6 +372,8 @@ class BankAgent:
             response.request_id = bank.last_call.request_id
         state.last_trace = response.trace
         state.last_response = response
+        if router.llm_mode():
+            router.remember(state, message, response)
         return response
 
     def _try_plan(
@@ -359,7 +381,7 @@ class BankAgent:
     ) -> AgentResponse | None:
         """D-014: составной запрос → план модели (закрытый список инструментов, проверка кодом) → шаги через _dispatch.
         None — работаем старым путём (не составной запрос, план отклонён или из одного шага)."""
-        from agent.plan_executor import merge_responses, plan_to_intents, should_stop
+        from agent.plan_executor import merge_responses, plan_to_intents
         from agent.planner import is_compound, make_plan
 
         if not is_compound(message) or _banking_actions(message, ctx.names) < 2:
@@ -375,8 +397,20 @@ class BankAgent:
             return None
         if len(plan.steps) < 2:
             return None
+        parts = self._run_steps(state, bank, ctx, session_id, plan_to_intents(plan))
+        merged = merge_responses(parts, plan)
+        merged.trace = [*trace.steps, *merged.trace]
+        merged.trace = [t.model_copy(update={"n": i}) for i, t in enumerate(merged.trace, 1)]
+        return merged
+
+    def _run_steps(
+        self, state: SessionState, bank: BankClient, ctx: Context, session_id: str, intents: list[Intent]
+    ) -> list[AgentResponse]:
+        """Шаги плана по очереди через _dispatch; останов, если шаг ждёт человека или упал (D-014, D-016)."""
+        from agent.plan_executor import should_stop
+
         parts: list[AgentResponse] = []
-        for step_intent in plan_to_intents(plan):
+        for step_intent in intents:
             if step_intent.counterparty:
                 name = resolve_counterparty_text(step_intent.counterparty, ctx.names)
                 step_intent = step_intent.model_copy(update={"counterparty": name or step_intent.counterparty})
@@ -391,10 +425,7 @@ class BankAgent:
             parts.append(part)
             if should_stop(part):
                 break
-        merged = merge_responses(parts, plan)
-        merged.trace = [*trace.steps, *merged.trace]
-        merged.trace = [t.model_copy(update={"n": i}) for i, t in enumerate(merged.trace, 1)]
-        return merged
+        return parts
 
     @staticmethod
     def _reject_message(message: str) -> AgentResponse | None:
