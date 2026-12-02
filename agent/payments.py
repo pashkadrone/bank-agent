@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from agent.bank_client import BankClient, BankError
@@ -17,10 +18,13 @@ from agent.core import (
     PartialPayment,
     SessionState,
     Trace,
+    _doc_amount,
     _doc_currency,
+    _doc_date,
     format_money,
 )
 from agent.intents import Intent, IntentType
+from agent.intents import today as demo_today
 from agent.rules import match_counterparty, parse_rules
 from agent.validation import (
     CounterpartyOption,
@@ -482,7 +486,7 @@ def _advance(
     assert p.recipient is not None
     recipient = p.recipient
 
-    asked = _check_amount(agent, state, p, trace)
+    asked = _check_amount(agent, state, bank, ctx, p, trace)
     if asked is not None:
         return asked
     assert p.amount is not None
@@ -581,11 +585,91 @@ def _resolve_recipient(
     return None
 
 
-def _check_amount(agent: BankAgent, state: SessionState, p: PartialPayment, trace: Trace) -> AgentResponse | None:
+def _scheduled_for(bank: BankClient, recipient: CounterpartyOption) -> tuple[Decimal, date] | None:
+    """B-33: ближайший по дате плановый платёж этому контрагенту в BYN (сумма и срок — из API, не от LLM)."""
+    try:
+        records = bank.get_scheduled_payments(date_from=demo_today().isoformat())
+    except BankError:
+        return None
+    norm = normalize_name(recipient.name)
+    found: list[tuple[date, str, Decimal]] = []
+    for rec in records:
+        if rec.get("currency") != "BYN":
+            continue
+        if not (
+            (recipient.unp and rec.get("unp") == recipient.unp) or normalize_name(rec.get("counterparty") or "") == norm
+        ):
+            continue
+        try:
+            found.append((date.fromisoformat(rec["due_date"]), str(rec.get("id")), Decimal(str(rec["amount"]))))
+        except (KeyError, ValueError, InvalidOperation):
+            continue
+    if not found:
+        return None
+    due, _, amount = min(found, key=lambda r: (r[0], r[1]))
+    return (amount, due) if amount > 0 else None
+
+
+def _last_payment(agent: BankAgent, ctx: Context, recipient: CounterpartyOption) -> tuple[Decimal, date] | None:
+    """B-33: последний по дате прошлый платёж этому контрагенту в BYN (не черновик и не отклонённый)."""
+    for d in agent._filter_by_counterparty(ctx.documents, recipient.name, recipient.unp):  # новые — первыми
+        if d.status.id in NOT_A_PAYMENT or _doc_currency(d) != "BYN":
+            continue
+        amount = _doc_amount(d)
+        if amount > 0 and _doc_date(d) != date.min:
+            return amount, _doc_date(d)
+    return None
+
+
+def _amount_suggestions(
+    agent: BankAgent, bank: BankClient, ctx: Context, recipient: CounterpartyOption | None
+) -> list[str]:
+    """Кнопки под вопросом о сумме: «Как в плановом», «Как в прошлый раз» (если есть данные) + обычные примеры."""
+    buttons: list[str] = []
+    if recipient is not None:
+        if (sched := _scheduled_for(bank, recipient)) is not None:
+            buttons.append(f"Как в плановом: {format_money(sched[0])}")
+        if (last := _last_payment(agent, ctx, recipient)) is not None:
+            buttons.append(f"Как в прошлый раз: {format_money(last[0])}")
+    return [*buttons, *AMOUNT_EXAMPLES]
+
+
+def _amount_from_reference(
+    agent: BankAgent, bank: BankClient, ctx: Context, p: PartialPayment, trace: Trace
+) -> str | None:
+    """«Плановый» / «так же»: взять сумму из данных. None — взята (p.amount), иначе — почему нельзя (для переспроса)."""
+    ref, p.amount_ref = p.amount_ref, None
+    assert p.recipient is not None
+    if ref == "scheduled":
+        found = _scheduled_for(bank, p.recipient)
+        if found is None:
+            return f"Планового платежа для {p.recipient.name} у вас нет."
+        title = f"Сумма взята из планового платежа от {found[1].strftime('%d.%m')}"
+        detail = f"Срок планового платежа {found[1].strftime('%d.%m.%Y')}: {format_money(found[0])}."
+    else:
+        found = _last_payment(agent, ctx, p.recipient)
+        if found is None:
+            return f"Прошлых платежей {p.recipient.name} в истории нет."
+        title = f"Сумма взята из прошлого платежа от {found[1].strftime('%d.%m.%Y')}"
+        detail = f"Последний платёж {p.recipient.name}: {format_money(found[0])}."
+    p.amount, p.amount_checked = found[0], False
+    trace.add(StepKind.DECISION, title, detail, Basis.FACT)
+    return None
+
+
+def _check_amount(
+    agent: BankAgent, state: SessionState, bank: BankClient, ctx: Context, p: PartialPayment, trace: Trace
+) -> AgentResponse | None:
     name = p.recipient.name if p.recipient else "получателю"
+    refused = _amount_from_reference(agent, bank, ctx, p, trace) if p.amount_ref and p.amount is None else None
+    p.amount_ref = None
     if p.amount is None:
+        question = f"Какую сумму перевести {name}?"
+        if refused:
+            question = f"{refused} {question}"
+            trace.add(StepKind.VALIDATION, "Сумму по ссылке взять не из чего", refused, Basis.GAP)
         return _ask(
-            agent, state, trace, "amount", f"Какую сумму перевести {name}?", AMOUNT_EXAMPLES,
+            agent, state, trace, "amount", question, _amount_suggestions(agent, bank, ctx, p.recipient),
             "Спросил сумму", "Без суммы нельзя сформировать платёжное поручение.",
         )  # fmt: skip
     if p.amount_checked:
@@ -596,7 +680,8 @@ def _check_amount(agent: BankAgent, state: SessionState, p: PartialPayment, trac
         trace.add(StepKind.VALIDATION, "Сумма не прошла проверку", f"{message} (указано: {p.amount}).", Basis.USER)
         p.amount = None
         return _ask(
-            agent, state, trace, "amount", f"{message}. Укажите правильную сумму.", AMOUNT_EXAMPLES,
+            agent, state, trace, "amount", f"{message}. Укажите правильную сумму.",
+            _amount_suggestions(agent, bank, ctx, p.recipient),
             "Попросил исправить сумму", message + ".",
         )  # fmt: skip
     p.amount_checked = True

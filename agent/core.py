@@ -203,6 +203,24 @@ class PartialPayment:
     purpose: str | None = None
     purpose_note: str | None = None  # «Назначение взял из прошлого платежа №…» (допущение)
     payer_account: str | None = None
+    amount_ref: Literal["scheduled", "last"] | None = None  # B-33: «плановый» / «так же» в ответ на вопрос о сумме
+
+
+AMOUNT_SCHEDULED_RE = re.compile(
+    r"^(?:как |по |из )?(?:в |по )?(?:планов\w+|плановую сумму|плановая сумма)(?: платеж\w*| сумм\w*)?(?::.*)?$"
+)
+AMOUNT_LAST_RE = re.compile(
+    r"^(?:так же|такую же|столько же|как раньше|как (?:в )?прошл\w+(?: раз\w*| платеж\w*)?)(?::.*)?$"
+)
+
+
+def amount_reference(plain: str) -> Literal["scheduled", "last"] | None:
+    """B-33: ответ на «Какую сумму…?» ссылкой на плановый/прошлый платёж (в т.ч. текст кнопки). Число не разбираем."""
+    if AMOUNT_SCHEDULED_RE.match(plain):
+        return "scheduled"
+    if AMOUNT_LAST_RE.match(plain):
+        return "last"
+    return None
 
 
 NEW_PAYMENT_AWAITING = ("counterparty", "amount", "purpose", "payer_account", "account")
@@ -816,6 +834,13 @@ class BankAgent:
             name = resolve_counterparty_text(message, ctx.names)
             if name and (by_rules.type == IntentType.UNKNOWN or by_rules.type == pending.type):
                 return pending.model_copy(update={"counterparty": name}), "context"
+
+        # B-33: «плановый», «так же» при открытом вопросе о сумме — ответ на него, а не вопрос консультанту
+        if state.partial is not None and state.awaiting == "amount":
+            ref = amount_reference(plain)
+            if ref is not None:
+                state.partial.amount_ref = ref
+                return Intent(type=IntentType.NEW_PAYMENT, source="context"), "context"
 
         # Тема не про банк (не по теме / налоги-право) и правила не узнали команду: сразу консультанту,
         # без LLM-разбора (иначе модель принимает «закажи пиццу» за платёж).
