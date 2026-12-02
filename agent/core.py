@@ -19,10 +19,19 @@ from typing import Literal
 from agent.bank_client import BankClient, BankError, CallInfo
 from agent.consultant import classify_scope
 from agent.errors import describe_failure, failure_text
+from agent.injection import looks_like_instruction
 from agent.intents import Intent, IntentType
+from agent.intents import today as demo_today
 from agent.llm import LLMClient
 from agent.nlu import parse_intent
-from agent.rules import explain_request, parse_rules, resolve_counterparty_text
+from agent.rules import (
+    explain_request,
+    is_scheduled_list,
+    match_counterparty,
+    parse_rules,
+    resolve_counterparty_text,
+    scheduled_filter_text,
+)
 from agent.validation import (
     CounterpartyMatch,
     CounterpartyOption,
@@ -148,6 +157,36 @@ def _period_label(start: date | None, end: date | None) -> str:
     if start == end:
         return start.strftime("%d.%m.%Y")
     return f"с {start.strftime('%d.%m.%Y')} по {end.strftime('%d.%m.%Y')}"
+
+
+def _scheduled_matches(flt: str, name: str) -> bool:
+    """Фильтр «ИМНС» подходит к «ИМНС по Центральному району»: каждое слово фильтра — начало слова в имени."""
+    name_words = _WORD_RE.findall(_plain(name))
+    words = [w for w in _WORD_RE.findall(_plain(flt)) if w not in _LEGAL]
+    return bool(words) and all(any(nw.startswith(w[: max(3, len(w) - 2)]) for nw in name_words) for w in words)
+
+
+def _scheduled_line(rec: dict) -> str:
+    """Строка списка плановых платежей; назначение, похожее на команду, текстом не показываем (защита от инъекций)."""
+    try:
+        due = date.fromisoformat(str(rec.get("due_date"))).strftime("%d.%m.%Y")
+    except ValueError:
+        due = str(rec.get("due_date") or "дата не указана")
+    try:
+        amount = format_money(Decimal(str(rec.get("amount"))), str(rec.get("currency") or "BYN"))
+    except InvalidOperation:
+        amount = "сумма не указана"
+    who = str(rec.get("counterparty") or "получатель не указан")
+    purpose = str(rec.get("purpose") or "")
+    if looks_like_instruction(who):
+        who = "получатель скрыт: похоже на команду"
+    if looks_like_instruction(purpose):
+        purpose = "[назначение скрыто: похоже на команду]"
+    return f"- **{due}** — {who} — **{amount}** — «{purpose}»"
+
+
+_WORD_RE = re.compile(r"[a-zа-я0-9-]+")
+_LEGAL = {"ооо", "оао", "зао", "уп", "ип", "чуп", "пао", "ао"}
 
 
 def _unique(items: list[str]) -> list[str]:
@@ -352,7 +391,12 @@ class BankAgent:
                 http_status=ctx.cp_error.status,
             )
         planned = None
-        can_plan = source not in ("context", SCOPE_SOURCE) and not carried and intent.type not in NOT_PLANNED
+        can_plan = (
+            source not in ("context", SCOPE_SOURCE)
+            and not carried
+            and intent.type not in NOT_PLANNED
+            and not is_scheduled_list(intent)
+        )
         if self._llm is not None and can_plan:
             planned = self._try_plan(state, bank, ctx, session_id, message, trace)
         if planned is not None:
@@ -842,6 +886,11 @@ class BankAgent:
                 state.partial.amount_ref = ref
                 return Intent(type=IntentType.NEW_PAYMENT, source="context"), "context"
 
+        # B-32: «покажи плановые платежи» — команда правил, LLM её не разбирает (иначе «плановые» станет контрагентом)
+        by_rules = parse_rules(message, counterparties=ctx.names, pending_draft=state.pending_draft is not None)
+        if by_rules is not None and is_scheduled_list(by_rules):
+            return by_rules, "rules"
+
         # Тема не про банк (не по теме / налоги-право) и правила не узнали команду: сразу консультанту,
         # без LLM-разбора (иначе модель принимает «закажи пиццу» за платёж).
         if classify_scope(message) in ("off_topic", "tax_legal") and (
@@ -927,6 +976,11 @@ class BankAgent:
 
             return new_payment(self, state, bank, ctx, intent, trace, account_choice)
         if kind == IntentType.FIND_PAYMENT:
+            if is_scheduled_list(intent):
+                return self._scheduled_list(bank, intent, trace)
+            implicit = self._implicit_scheduled(state, bank, ctx, intent, trace)
+            if implicit is not None:
+                return implicit
             return self._find_payment(state, bank, ctx, intent, trace)
         if kind == IntentType.BALANCE:
             return self._balance(state, bank, intent, trace)
@@ -943,6 +997,11 @@ class BankAgent:
                 "Платёж повторно без вашей команды я не создаю. Что сделать?",
                 suggestions=list(CAPABILITY_EXAMPLES),
             )
+        if kind == IntentType.UNKNOWN and intent.source != SCOPE_SOURCE and scheduled_filter_text(state.message):
+            flt = Intent(type=IntentType.FIND_PAYMENT, counterparty=scheduled_filter_text(state.message))
+            implicit = self._implicit_scheduled(state, bank, ctx, flt, trace)  # «Платежи в ИМНС» — из плановых
+            if implicit is not None:
+                return implicit
         if kind == IntentType.UNKNOWN:
             # D-015: не команда — отвечает консультант (база знаний + данные клиента; отказ на чужие темы).
             from agent.consultant import consult
@@ -967,6 +1026,76 @@ class BankAgent:
         trace.add(StepKind.INTENT, f"Понял запрос: {kind.value}", "Этот сценарий ещё не готов.", Basis.USER)
         return AgentResponse(
             kind=ResponseKind.ANSWER, text="Этот сценарий скоро появится.", suggestions=list(CAPABILITY_EXAMPLES[:1])
+        )
+
+    # ---------- Плановые платежи (B-32) ----------
+
+    def _implicit_scheduled(
+        self, state: SessionState, bank: BankClient, ctx: Context, intent: Intent, trace: Trace
+    ) -> AgentResponse | None:
+        """«Платежи в ИМНС» без слова «плановые»: контрагента нет в справочнике/истории, но он есть среди плановых."""
+        name = intent.counterparty
+        if not name or not LIST_RE.search(_plain(state.message)) or match_counterparty(name, ctx.names):
+            return None
+        try:
+            records = bank.get_scheduled_payments(date_from=demo_today().isoformat())
+        except BankError:
+            return None
+        if not any(_scheduled_matches(name, str(r.get("counterparty") or "")) for r in records):
+            return None
+        trace.add(
+            StepKind.INTENT,
+            "Получатель известен только из плановых платежей",
+            f"«{name}» нет ни в справочнике, ни в истории, но есть среди плановых — показываю плановые.",
+            Basis.ASSUMPTION,
+        )
+        return self._scheduled_list(bank, intent, trace, records=records, call=bank.last_call)
+
+    def _scheduled_list(
+        self,
+        bank: BankClient,
+        intent: Intent,
+        trace: Trace,
+        records: list[dict] | None = None,
+        call: CallInfo | None = None,
+    ) -> AgentResponse:
+        """«Покажи плановые платежи»: от сегодняшней даты и дальше, с фильтром по получателю (необязательным)."""
+        flt = intent.counterparty
+        trace.add(
+            StepKind.INTENT,
+            "Понял запрос: показать плановые платежи",
+            f"получатель — {flt}" if flt else "все получатели",
+            Basis.USER,
+        )
+        if records is None:
+            records = bank.get_scheduled_payments(date_from=demo_today().isoformat())
+            call = bank.last_call
+        trace.add(StepKind.API_CALL, "Получил плановые платежи", f"получено {len(records)}", call=call)
+        shown = [r for r in records if not flt or _scheduled_matches(flt, str(r.get("counterparty") or ""))]
+        source = call.source if call else "GET /scheduled-payments"
+        if not shown:
+            trace.add(StepKind.DECISION, "Плановых платежей нет", "показывать нечего", Basis.FACT)
+            who = f" для «{flt}»" if flt else ""
+            return AgentResponse(
+                kind=ResponseKind.ANSWER,
+                text=f"Плановых платежей{who} нет.\n\n_Источник: {source}._",
+                suggestions=["Покажи последние платежи", "Сколько у меня денег?"],
+            )
+        shown.sort(key=lambda r: str(r.get("due_date") or ""))
+        lines = [_scheduled_line(r) for r in shown]
+        hidden = sum(1 for r in shown if looks_like_instruction(str(r.get("purpose") or "")))
+        trace.add(
+            StepKind.DECISION,
+            f"Показал плановых платежей: {len(shown)}",
+            "по дате, ближайшие первыми" + (f"; назначение скрыто у {hidden} (похоже на команду)" if hidden else ""),
+            Basis.FACT,
+            data={"ids": [str(r.get("id")) for r in shown]},
+        )
+        text = f"Плановые платежи ({len(shown)}):\n\n" + "\n".join(lines) + f"\n\n_Источник: {source}._"
+        return AgentResponse(
+            kind=ResponseKind.ANSWER,
+            text=text,
+            suggestions=["Хватит ли мне денег до конца месяца?", "Сколько у меня денег?"],
         )
 
     # ---------- Поиск платежа ----------

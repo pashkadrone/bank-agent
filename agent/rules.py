@@ -221,6 +221,65 @@ def _detect_type(low: str) -> IntentType | None:
 
 _PAYMENT_TYPES = {IntentType.FIND_PAYMENT, IntentType.REPEAT_PAYMENT, IntentType.NEW_PAYMENT}
 
+# ---------- B-32: «покажи плановые платежи» ----------
+# Нового типа интента в contracts/ нет: это FIND_PAYMENT + wants_list + метка в purpose (см. is_scheduled_list);
+# counterparty — необязательный фильтр по получателю («плановые платежи в ФСЗН»).
+SCHEDULED_MARK = "@плановые"
+_SCHEDULED_RE = re.compile(
+    r"планов\w*\s+(?:платеж|списан|оплат|расход)|запланирован\w*|предстоящ\w+|будущ\w+\s+платеж"
+    r"|предстоит\s+(?:заплатить|оплатить|платить)|ближайш\w+\s+платеж|график платежей"
+)
+# вопросы о самой функции и прогноз «хватит ли» — не команда показать список
+_SCHEDULED_NOT_RE = re.compile(
+    r"что такое|что значит|как (?:сделать|создать|настроить|добавить|отменить|работа|план)|можно ли|почему|зачем"
+    r"|хватит|в минус"
+)
+_WILL_PAY_RE = re.compile(r"предстоит\s+(?:заплатить|оплатить|платить)")
+_SCHEDULED_WORD_RE = re.compile(r"планов|запланир|предстоящ|будущ|ближайш|график")
+_SCHEDULED_FILLER = {
+    "покажи", "показать", "покажите", "выведи", "открой", "какие", "какой", "что", "у", "меня", "мне", "мои", "мой",
+    "предстоит", "заплатить", "оплатить", "платить", "ближайшие", "будущие", "до", "конца", "месяца", "месяц",
+    "есть", "список", "график", "платежей", "платежи", "платёж", "платеж", "расходы", "списания", "оплаты",
+    "пожалуйста", "и", "все", "всё", "же", "ли", "в", "на", "по", "для", "к", "за", "от", "с", "со",
+}  # fmt: skip
+
+
+_BARE_LIST_RE = re.compile(r"^(?:мои\s+|все\s+)?платежи\s+(?:в|для|по|на|к)\s+(?P<who>[^?!.,]{2,60})$")
+
+
+def scheduled_filter_text(message: str) -> str | None:
+    """«Платежи в ИМНС» без глагола и слова «плановые»: кусок с получателем (проверяет core по плановым клиента)."""
+    m = _BARE_LIST_RE.match(_norm(message).strip(" ."))
+    if not m:
+        return None
+    start = message.lower().replace("ё", "е").find(m.group("who"))
+    return message[start : start + len(m.group("who"))].strip() if start >= 0 else None
+
+
+def is_scheduled_list(intent: Intent) -> bool:
+    """B-32: это просьба показать плановые платежи (флаг в FIND_PAYMENT, т.к. нового типа интента нет)."""
+    return intent.type == IntentType.FIND_PAYMENT and intent.purpose == SCHEDULED_MARK
+
+
+def _parse_scheduled(low: str, message: str) -> Intent | None:
+    if not _SCHEDULED_RE.search(low) or _SCHEDULED_NOT_RE.search(low):
+        return None
+    if _NEW_VERB_RE.search(_WILL_PAY_RE.sub(" ", low)) or _REPEAT_RE.search(
+        low
+    ):  # «повтори плановый платёж» — это про оплату
+        return None
+    words = [
+        w for w in _WORD_RE.findall(message)
+        if _norm(w) not in _SCHEDULED_FILLER and not _SCHEDULED_WORD_RE.match(_norm(w))
+    ]  # fmt: skip
+    return Intent(
+        type=IntentType.FIND_PAYMENT,
+        counterparty=" ".join(words) or None,
+        purpose=SCHEDULED_MARK,
+        wants_list=True,
+        source="rules",
+    )
+
 
 def parse_rules(message: str, *, counterparties: Sequence[str] = (), pending_draft: bool = False) -> Intent | None:
     """Разобрать фразу правилами. None — если правила не уверены."""
@@ -228,6 +287,10 @@ def parse_rules(message: str, *, counterparties: Sequence[str] = (), pending_dra
     if confirm is not None:
         # «да/нет» значимы только при готовом черновике; иначе это просто непонятная фраза
         return Intent(type=confirm) if pending_draft else Intent(type=IntentType.UNKNOWN)
+
+    scheduled = _parse_scheduled(_norm(message), message)
+    if scheduled is not None:
+        return scheduled
 
     intent_type = _detect_type(_norm(message))
     if intent_type is None:
