@@ -9,6 +9,8 @@ import { VoiceRecorderButton } from '../components/VoiceRecorderButton'
 import type { AssistantChatState } from '../hooks/useAssistantChat'
 
 const QUICK_EXAMPLES = [
+  'Сколько у меня денег и покажи последние платежи',
+  'Найди последний платёж Дельте',
   'Найди мой последний платёж поставщику',
   'Повтори последний платёж Гамме',
   'Хватит ли денег до конца месяца?',
@@ -216,11 +218,23 @@ export function AssistantScreen({ chat, onBack }: Props) {
 
         {(voiceStatus || voiceError) && (
           <div
-            className={`voice-feedback${voiceError ? ' voice-feedback--error' : ''}`}
+            className={`voice-feedback${voiceError ? ' voice-feedback--error' : ''}${!voiceError && voiceStatus?.startsWith('Распознаю') ? ' voice-feedback--transcribing' : ''}`}
             role={voiceError ? 'alert' : 'status'}
             aria-live="polite"
           >
-            {voiceError ?? voiceStatus}
+            {!voiceError && voiceStatus?.startsWith('Распознаю') ? (
+              <>
+                <span className="voice-transcribing-spinner" aria-hidden="true" />
+                <span>Распознаю</span>
+                <span className="thinking-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </>
+            ) : (
+              (voiceError ?? voiceStatus)
+            )}
           </div>
         )}
       </div>

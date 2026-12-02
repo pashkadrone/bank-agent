@@ -83,11 +83,30 @@
   min-width: 0;
   padding: 8px 9px;
   border-radius: 10px;
-  border: 1px solid rgba(15, 59, 69, 0.04);
+  border: 1px solid rgba(15, 59, 69, 0.05);
+  border-left: 3px solid rgba(15, 59, 69, 0.14);
   background: var(--surface-muted);
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.trace-step--fact {
+  border-left-color: var(--ok);
+}
+
+.trace-step--assumption {
+  border-left-color: var(--warn);
+  background: rgba(245, 166, 35, 0.08);
+}
+
+.trace-step--gap {
+  border-left-color: var(--danger);
+  background: rgba(229, 72, 77, 0.06);
+}
+
+.trace-step--user {
+  border-left-color: var(--info);
 }
 
 .trace-step-header {
