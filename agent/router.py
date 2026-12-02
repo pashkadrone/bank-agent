@@ -69,6 +69,7 @@ class Decision:
     options: list[str] = field(default_factory=list)
     amount_options_for: str | None = None  # контрагент (канонически), для которого код подставит суммы в кнопки
     scope: str | None = None  # для refuse
+    continuation: str | None = None  # B-36: контрагент, чей поиск продолжает короткое уточнение периода (без модели)
 
 
 # ---------- Промпт ----------
@@ -408,10 +409,52 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     )
 
 
+def _unnamed_counterparty(state: Any, message: str, d: Decision, names: Sequence[str]) -> str | None:
+    """Модель не выдумывает контрагента: он назван в текущем сообщении (с падежами), равен last_counterparty
+    (продолжения «повтори его») или это ответ на открытый вопрос. Иначе — откат на правила («Уточните контрагента»)."""
+    if d.action != "run_plan" or d.plan is None or state.router_question:
+        return None
+    last = _mem(state).get("last_counterparty")
+    for step in d.plan.steps:
+        if step.tool not in ("find_payment", "repeat_payment", "new_payment"):
+            continue
+        cp = match_counterparty(str(step.args.get("counterparty") or ""), names)
+        if cp is None or cp == last or match_counterparty(message, [cp]) is not None:
+            continue
+        return "контрагент не назван в сообщении"
+    return None
+
+
+PERIOD_FOLLOWUP_STOP_RE = re.compile(
+    r"перев|заплат|оплат|отправ|повтор|покаж|найд|сколько|остат|прогноз|планов|подпиш|подтверд|баланс|\d+[,.]\d{2}"
+)
+
+
+def period_followup(state: Any, message: str, names: Sequence[str]) -> Decision | None:
+    """«а за октябрь?» после поиска платежа: короткое уточнение периода → тот же find_payment с новым периодом.
+    Детерминированно, модель не нужна. Нужны: last_action=find_payment, last_counterparty, период в сообщении,
+    нет контрагента, команды и суммы."""
+    from agent.intents import normalize_period
+
+    mem = _mem(state)
+    cp = mem.get("last_counterparty")
+    if mem.get("last_action") != "find_payment" or not cp or state.router_question or state.partial is not None:
+        return None
+    plain = message.lower().replace("ё", "е")
+    if len(plain.split()) > 6 or PERIOD_FOLLOWUP_STOP_RE.search(plain) or match_counterparty(message, names):
+        return None
+    if normalize_period(message)[0] is None:
+        return None
+    plan = Plan(steps=[PlanStep(tool="find_payment", args={"counterparty": cp, "period_text": message.strip()})])
+    return Decision("run_plan", "уточнение периода к прошлому поиску", plan=plan, continuation=cp)
+
+
 def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[Decision | None, str | None]:
     """(решение, None) | (None, причина отката) | (None, None) — модель не вызывалась."""
     mem = _mem(state)
     mem["names"] = list(ctx.names)  # remember() не получает ctx: имена нужны для канонических имён в выжимке
+    if (follow := period_followup(state, message, ctx.names)) is not None:
+        return follow, None
     if agent._llm is None or skip_model(state, message, plain, ctx.names):  # noqa: SLF001
         return None, None
     session: dict[str, Any] = {"open_draft": state.pending_draft is not None}
@@ -421,6 +464,8 @@ def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[D
     if state.router_question:
         session["last_question"], session["last_options"] = state.router_question
     decision, why = decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
+    if decision is not None and (why := _unnamed_counterparty(state, message, decision, ctx.names)):
+        return None, why
     if decision is not None and decision.action == "refuse":
         # Явные «не по теме / налоги» уже отказаны classify_scope до модели. Отказ модели не принимаем — решает
         # консультант (своя проверка темы + шаблон отказа): иначе «платёж не проходит, что делать?» получает отказ (S16).
@@ -650,6 +695,8 @@ def execute(agent: Any, state: Any, bank: Any, ctx: Any, session_id: str, messag
     from contracts.agent import Basis, StepKind
 
     title = f"Модель решила: {_describe(d)}"
+    if d.continuation:
+        title = f"Продолжение: платёж {d.continuation} за период из прошлого вопроса"
     trace.add(StepKind.DECISION, title, d.reason or "причина не указана", Basis.ASSUMPTION, data={"action": d.action})
     if d.action == "consult":
         examples = list(CAPABILITY_EXAMPLES)

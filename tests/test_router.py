@@ -629,3 +629,38 @@ def test_summarize_short_and_without_digits():
     assert out[11] == "платёж отправлен в банк"
     for text in out:
         assert 0 < len(text) <= 120 and not re.search(r"\d", text), text
+
+
+def test_model_invented_counterparty_falls_back_to_rules(llm_mode, make_agent):
+    llm = FakeLLM(router=[_find("ООО Альфа")])
+    r = make_agent(llm).handle("s", C20, "Найди мой последний платёж поставщику")
+    assert llm.router_calls == 1 and r.kind == ResponseKind.CLARIFICATION and r.draft is None
+    assert "контрагента" in r.text.lower() and "ООО Бета" in r.text
+    assert any("контрагент не назван в сообщении" in t.detail for t in r.trace)
+
+
+def test_counterparty_named_in_case_is_accepted(llm_mode, make_agent):
+    pay = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[pay])
+    r = make_agent(llm).handle("s", C20, "Заплати Гамме столько же, сколько в прошлый раз")
+    assert r.draft is not None and r.draft.recipient_name == "ООО Гамма"
+
+
+def test_period_followup_after_find_skips_model(llm_mode, make_agent):
+    llm = FakeLLM(router=[_find("ООО Альфа")])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Найди платёж Альфе")
+    assert llm.router_calls == 1
+    r = agent.handle("s", C20, "а за октябрь?")
+    assert llm.router_calls == 1  # уточнение периода — кодом, без модели
+    assert r.kind == ResponseKind.ANSWER and r.draft is None and "Альфа" in r.text
+    assert any(t.title.startswith("Продолжение: платёж ООО Альфа") and t.basis == Basis.ASSUMPTION for t in r.trace)
+    assert any((t.source or "").endswith("/documents") for t in r.trace)
+
+
+def test_period_followup_not_after_other_action(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}), _plan({"tool": "list_payments", "args": {}})])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Сколько у меня денег?")
+    agent.handle("s", C20, "а за октябрь?")
+    assert llm.router_calls == 2
