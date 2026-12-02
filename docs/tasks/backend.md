@@ -262,7 +262,7 @@ InternalServerError/APIConnectionError (НЕ на таймаут и не на 4x
 вместо отказа. Не сломать off_topic: «карта мира», «вклад в науку» — ок, если в None.
 **Проверка:** в `tests/test_scope.py` ≥ 8 фраз про продукты банка → bank; существующие тесты зелёные. `uv run tasks.py check`.
 
-### [ ] B-30. Копейки в суммах — `agent/intents.py` (`AMOUNT_RE`, `normalize_amount`), `agent/rules.py` (`_extract_amount`), промпт `agent/llm.py` — исключение из владения
+### [x] B-30. Копейки в суммах — `agent/intents.py` (`AMOUNT_RE`, `normalize_amount`), `agent/rules.py` (`_extract_amount`), промпт `agent/llm.py` — исключение из владения
 Сейчас (проверено 02.12):
 | ввод | сейчас | надо |
 |---|---|---|
