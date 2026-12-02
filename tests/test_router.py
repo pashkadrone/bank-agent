@@ -664,3 +664,100 @@ def test_period_followup_not_after_other_action(llm_mode, make_agent):
     agent.handle("s", C20, "Сколько у меня денег?")
     agent.handle("s", C20, "а за октябрь?")
     assert llm.router_calls == 2
+
+
+# ---------- B-37: открытый partial продолжает код, а не модель ----------
+
+
+def test_open_partial_counterparty_button_keeps_amount(llm_mode, make_agent):
+    """«Переведи 14 рублей ООО Ромашка» → не нашёл получателя → «ООО Бета»: сумма 14 не теряется, без модели."""
+    llm = FakeLLM()
+    agent = make_agent(llm)
+    first = agent.handle("s37a", C20, "Переведи 14 рублей ООО Ромашка")
+    assert first.kind == ResponseKind.CLARIFICATION
+    calls = llm.router_calls
+    second = agent.handle("s37a", C20, "ООО Бета")
+    assert llm.router_calls == calls
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert Decimal(second.draft.amount) == Decimal("14.00") and second.draft.recipient_name == "ООО Бета"
+
+
+def test_open_partial_amount_and_counterparty_button(llm_mode, make_agent):
+    llm = FakeLLM()
+    agent = make_agent(llm)
+    first = agent.handle("s37b", C20, "Переведи денег")
+    assert first.kind == ResponseKind.CLARIFICATION
+    button = next(s for s in first.suggestions if s.startswith("500 BYN ООО Бета"))
+    calls = llm.router_calls
+    second = agent.handle("s37b", C20, button)
+    assert llm.router_calls == calls
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert Decimal(second.draft.amount) == Decimal("500.00") and second.draft.recipient_name == "ООО Бета"
+
+
+def test_create_payment_button_flow(llm_mode, make_agent):
+    llm = FakeLLM(router=[{"action": "consult", "reason": "x"}])
+    agent = make_agent(llm)
+    first = agent.handle("s37c", C20, "Хочу создать платёж")
+    assert first.kind == ResponseKind.CLARIFICATION
+    assert any(s.startswith("500 BYN ООО") for s in first.suggestions)
+    second = agent.handle("s37c", C20, "500 BYN ООО Альфа")
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert Decimal(second.draft.amount) == Decimal("500.00") and second.draft.recipient_name == "ООО Альфа"
+
+
+def test_open_amount_question_then_balance_command(llm_mode, make_agent):
+    llm = FakeLLM()
+    agent = make_agent(llm)
+    agent.handle("s37d", C20, "Переведи ООО Альфа")
+    resp = agent.handle("s37d", C20, "Сколько у меня денег?")
+    assert llm.router_calls == 0
+    assert resp.kind != ResponseKind.ERROR and resp.draft is None
+    assert "остат" in (resp.text or "").lower() or "баланс" in _titles(resp).lower() or "остат" in _titles(resp).lower()
+
+
+def test_amount_answer_without_model(llm_mode, make_agent):
+    llm = FakeLLM()
+    agent = make_agent(llm)
+    agent.handle("s37e", C20, "Переведи ООО Альфа")
+    second = agent.handle("s37e", C20, "250")
+    assert llm.router_calls == 0
+    assert second.draft is not None and Decimal(second.draft.amount) == Decimal("250.00")
+    agent.handle("s37f", C20, "Переведи ООО Альфа")
+    neg = agent.handle("s37f", C20, "-100")
+    assert llm.router_calls == 0
+    assert neg.draft is None and "нуля" in (neg.text or "")
+
+
+def test_router_history_has_no_amounts_from_buttons(llm_mode, make_agent):
+    ask = {"action": "consult", "reason": "x"}
+    llm = FakeLLM(router=[ask, ask])
+    agent = make_agent(llm)
+    first = agent.handle("s37g", C20, "Переведи ООО Альфа")
+    assert any("2 500,00" in s for s in first.suggestions)
+    agent.handle("s37g", C20, "Как избежать кассового разрыва?")
+    assert llm.router_calls >= 1
+    joined = " ".join(llm.router_prompts)
+    for bad in ("2 500", "2500", "840"):
+        assert bad not in joined
+
+
+def test_router_history_zero_disables_memory(llm_mode, make_agent, monkeypatch):
+    monkeypatch.setenv("ROUTER_HISTORY", "0")
+    llm = FakeLLM(router=[{"action": "consult", "reason": "x"}] * 3)
+    agent = make_agent(llm)
+    agent.handle("s37h", C20, "Покажи последний платёж ООО Гамма")
+    state = agent._sessions["s37h"] if hasattr(agent, "_sessions") else None  # noqa: SLF001
+    if state is not None:
+        assert state.router_history == [] and state.router_question is None
+    resp = agent.handle("s37h", C20, "повтори его")
+    assert resp.draft is None
+    assert all('"last_counterparty":' not in p and '"recent": []' in p for p in llm.router_prompts)
+
+
+def test_router_helpers_robust(monkeypatch):
+    from agent import router
+
+    monkeypatch.setenv("ROUTER_TIMEOUT", "abc")
+    assert router._timeout_from_env() == 25.0  # noqa: SLF001
+    assert router._decimal("NaN") is None and router._decimal("Infinity") is None  # noqa: SLF001

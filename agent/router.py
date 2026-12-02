@@ -34,7 +34,16 @@ MAX_NAME_LEN = 60
 HISTORY_TURNS = 6  # реплик в истории для модели; env ROUTER_HISTORY переопределяет
 SUMMARY_LIMIT = 120
 SCHEDULED_WINDOW_DAYS = 90
-ROUTER_TIMEOUT_S = float(os.environ.get("ROUTER_TIMEOUT", "25"))
+
+
+def _timeout_from_env() -> float:
+    try:
+        return float(os.environ.get("ROUTER_TIMEOUT", "25"))
+    except ValueError:
+        return 25.0
+
+
+ROUTER_TIMEOUT_S = _timeout_from_env()
 AMOUNT_LABELS = {"scheduled": "Как в плановом", "last_payment": "Как в прошлый раз"}
 DATA_REF_WORDS_RE = re.compile(r"планов|прошл|как обычно|как всегда|как раньше")  # явная ссылка на данные контрагента
 AMOUNT_REF_WORDS_RE = re.compile(r"планов|прошл|так же|такую же|столько же|как раньше|как обычно|как всегда")
@@ -294,6 +303,8 @@ def _decimal(value: Any) -> Decimal | None:
         d = Decimal(str(value))
     except InvalidOperation:
         return None
+    if not d.is_finite():
+        return None
     return d.quantize(Decimal("0.01")) if d > 0 else None
 
 
@@ -368,6 +379,8 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     from agent.planner import is_compound
     from agent.rules import is_scheduled_list, resolve_counterparty_text, scheduled_filter_text
 
+    if _continues_open_partial(state, message, plain, names):
+        return True
     if (
         state.awaiting == "counterparty"
         and state.awaiting_intent is not None
@@ -407,6 +420,47 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     return classify_scope(message) in ("off_topic", "tax_legal") and (
         parse_rules(message, counterparties=names, pending_draft=state.pending_draft is not None) is None
     )
+
+
+def _continues_open_partial(state: Any, message: str, plain: str, names: Sequence[str]) -> bool:
+    """B-37: открыт незавершённый платёж (state.partial) — ответ на его вопрос и явная смена темы разбирает код
+    (core._understand → continue_new_payment; чужое намерение core само сбрасывает вместе с partial)."""
+    from agent.consultant import classify_scope
+    from agent.core import NEW_PAYMENT_AWAITING
+    from agent.intents import IntentType, find_amount_span
+    from agent.planner import _message_amounts, is_compound
+    from agent.rules import is_scheduled_list, match_counterparty, scheduled_filter_text
+
+    if state.partial is None or state.awaiting not in NEW_PAYMENT_AWAITING:
+        return False
+    rules = parse_rules_safe(message, names, state.pending_draft is not None)
+    if scheduled_filter_text(message) is not None or (rules is not None and is_scheduled_list(rules)):
+        return True
+    if rules is not None and rules.type in (
+        IntentType.BALANCE,
+        IntentType.FORECAST,
+        IntentType.FIND_PAYMENT,
+        IntentType.EXPLAIN,
+    ):
+        return True  # явная смена темы: правила её разберут, partial core сбросит
+    if rules is not None and rules.type == IntentType.REPEAT_PAYMENT and rules.counterparty:
+        return True
+    if rules is not None and rules.type not in (IntentType.UNKNOWN, IntentType.NEW_PAYMENT):
+        return False
+    has_amount = bool(_message_amounts(message)) or find_amount_span(message) is not None
+    if state.awaiting == "counterparty":
+        return has_amount or match_counterparty(message, names) is not None
+    if state.awaiting == "amount":
+        return has_amount and (not is_compound(message) or rules is not None)
+    if state.awaiting == "purpose":
+        return "?" not in message and classify_scope(message) not in ("off_topic", "tax_legal")
+    return False
+
+
+def parse_rules_safe(message: str, names: Sequence[str], pending_draft: bool) -> Any:
+    from agent.rules import parse_rules
+
+    return parse_rules(message, counterparties=names, pending_draft=pending_draft)
 
 
 def _unnamed_counterparty(state: Any, message: str, d: Decision, names: Sequence[str]) -> str | None:
@@ -458,10 +512,10 @@ def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[D
     if agent._llm is None or skip_model(state, message, plain, ctx.names):  # noqa: SLF001
         return None, None
     session: dict[str, Any] = {"open_draft": state.pending_draft is not None}
-    for key in ("last_counterparty", "last_action"):
+    for key in ("last_counterparty", "last_action") if history_turns() > 0 else ():
         if mem.get(key):
             session[key] = mem[key]
-    if state.router_question:
+    if state.router_question and history_turns() > 0:
         session["last_question"], session["last_options"] = state.router_question
     decision, why = decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
     if decision is not None and (why := _unnamed_counterparty(state, message, decision, ctx.names)):
@@ -559,12 +613,48 @@ def summarize(response: Any, names: Sequence[str]) -> str:
     return re.sub(r"\s+", " ", _DIGITS_RE.sub("", text)).strip()[:SUMMARY_LIMIT]
 
 
+_BAD_OPTION_RE = re.compile(r"\d|BY\d{2}", re.IGNORECASE)
+
+
+def _safe_options(options: Sequence[str]) -> list[str]:
+    """Кнопки для истории роутера: суммы по ссылке — «слепые» копии, остальное с цифрами отбрасываем."""
+    safe: list[str] = []
+    for opt in options:
+        for label in AMOUNT_LABELS.values():
+            if opt.startswith(label):
+                opt = f"{label} (сумму подставит код)"
+                break
+        else:
+            if _BAD_OPTION_RE.search(opt):
+                continue
+        if opt not in safe:
+            safe.append(opt)
+    return safe[:MAX_OPTIONS]
+
+
+def _safe_question(response: Any, names: Sequence[str], cp: str | None) -> str:
+    """Вопрос для модели без чисел и реквизитов: первый абзац, иначе шаблон или выжимка."""
+    first = re.sub(r"[*_`]", "", str(response.text or "")).split("\n\n")[0].strip()
+    if first and not _BAD_OPTION_RE.search(first) and not first.startswith("1."):
+        return first[:200]
+    if "сумм" in first.lower() and cp:
+        return f"Какую сумму перевести {cp}?"
+    return summarize(response, names)
+
+
 def remember(state: Any, message: str, response: Any) -> None:
     """Запомнить реплику для контекста следующего хода: текст пользователя и выжимка действия агента (без данных API),
     плюс last_counterparty / last_action для «его», «так же», «а Бете»."""
     from contracts.agent import ResponseKind
 
     mem = _mem(state)
+    if history_turns() <= 0:  # ROUTER_HISTORY=0: память не ведём вовсе
+        state.router_history.clear()
+        mem.pop("last_counterparty", None)
+        mem.pop("last_action", None)
+        state.router_question = None
+        state.router_masked = None
+        return
     names = mem.get("names") or []
     parts, cp = _classify(response, names)
     state.router_history.append((message[:200], summarize(response, names)))
@@ -574,7 +664,16 @@ def remember(state: Any, message: str, response: Any) -> None:
     mem["last_action"] = parts[-1][0]
     asked = response.kind == ResponseKind.CLARIFICATION
     masked, state.router_masked = state.router_masked, None
-    state.router_question = (response.text[:200], masked or list(response.suggestions[:MAX_OPTIONS])) if asked else None
+    if not asked:
+        state.router_question = None
+        return
+    options = masked if masked is not None else _safe_options(response.suggestions[:MAX_OPTIONS])
+    question = (
+        response.text[:200]
+        if masked is not None
+        else _safe_question(response, names, cp or mem.get("last_counterparty"))
+    )
+    state.router_question = (question, options)
 
 
 def _describe(d: Decision) -> str:
