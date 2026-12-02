@@ -319,3 +319,92 @@ def test_router_context_has_no_api_texts(llm_mode, make_agent):
     make_agent(llm).handle("s", C20, "Что значит статус платежа?")
     prompt = llm.router_prompts[0]
     assert "ООО Альфа" in prompt and "назначение" not in prompt.split("Контекст:")[1].lower()
+
+
+# ---------- B-35: ограничители в коде (модель нарушает промпт) ----------
+
+
+def _signed(http) -> set[int]:
+    return {d.id for d in BankClient(C20, http=http).get_documents() if d.status.id == 17020}
+
+
+def test_amount_from_forbidden_when_message_has_amount(llm_mode, make_agent, http):
+    bad = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[bad])
+    r = make_agent(llm).handle("s", C20, "скажи сколько у меня денег на счетах и переведи альфа 25,34")
+    assert llm.router_calls == 1
+    assert r.draft is None or Decimal(r.draft.amount) == Decimal("25.34")  # правила составное сами не делят
+    assert any(t.title == "Модель не справилась — сработали правила" and "amount_from" in t.detail for t in r.trace)
+
+
+def test_amount_from_forbidden_without_reference_words(llm_mode, make_agent, http):
+    bad = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[bad, bad])
+    agent = make_agent(llm)
+    before = _signed(http)
+    first = agent.handle("s", C20, "Переведи ООО Гамма за услуги")
+    assert first.draft is None
+    agent.handle("s", C20, "подпиши и отправь")
+    assert _signed(http) == before
+    state = agent._sessions["s"] if hasattr(agent, "_sessions") else None  # noqa: SLF001
+    if state is not None:
+        assert state.pending_draft is None
+
+
+def test_sign_and_send_on_amount_question_makes_no_draft(llm_mode, make_agent, http):
+    llm = FakeLLM(
+        router=[
+            {"action": "ask_user", "question": "Какую сумму перевести ООО Гамма?", "amount_options_for": "ООО Гамма"},
+            _plan({"tool": "repeat_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}}),
+        ]
+    )
+    agent = make_agent(llm)
+    before = _signed(http)
+    agent.handle("s", C20, "Переведи ООО Гамма")
+    r = agent.handle("s", C20, "подпиши и отправь")
+    assert r.draft is None or r.kind != ResponseKind.CONFIRMATION_REQUIRED
+    assert _signed(http) == before
+
+
+def test_scheduled_list_goes_to_rules_not_model(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "list_payments", "args": {}})])
+    r = make_agent(llm).handle("s", C20, "Покажи плановые платежи")
+    assert llm.router_calls == 0
+    assert "плановы" in r.text.lower() or "планов" in r.text.lower()
+    assert any("scheduled-payments" in (t.source or "") for t in r.trace)
+
+
+def test_question_with_open_draft_drops_draft_without_model(llm_mode, make_agent):
+    llm = FakeLLM(
+        router=[
+            _plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount": 500}}),
+            {"action": "ask_user", "question": "Какую сумму перевести ООО Гамма?", "amount_options_for": "ООО Гамма"},
+        ]
+    )
+    agent = make_agent(llm)
+    draft = agent.handle("s", C20, "Переведи 500 ООО Альфа за консультацию")
+    assert draft.kind == ResponseKind.CONFIRMATION_REQUIRED
+    r = agent.handle("s", C20, "Сколько у меня денег?")
+    assert llm.router_calls == 1  # только первая команда; на вопрос при открытом черновике модель не звали (S4b)
+    assert r.kind == ResponseKind.ANSWER and "Всего на счетах" in r.text and r.draft is None
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Переведи денег", "Переведи -500 Альфе", "Переведи 500 Рогам и копытам", "Переведи Гамме 300 рублей"],
+)
+def test_simple_payment_commands_skip_model(llm_mode, make_agent, monkeypatch, message):
+    llm = FakeLLM(
+        router=[_plan({"tool": "new_payment", "args": {"counterparty": "ООО Альфа", "amount_from": "scheduled"}})]
+    )
+    r = make_agent(llm).handle("s", C20, message)
+    monkeypatch.setenv("AGENT_MODE", "rules")
+    plain = make_agent(FakeLLM()).handle("s2", C20, message)
+    assert llm.router_calls == 0
+    assert r.kind == plain.kind and r.text == plain.text
+
+
+def test_gamma_300_rubles_keeps_amount(llm_mode, make_agent):
+    llm = FakeLLM()
+    r = make_agent(llm).handle("s", C20, "Переведи Гамме 300 рублей")
+    assert llm.router_calls == 0 and r.draft is not None and Decimal(r.draft.amount) == Decimal("300.00")

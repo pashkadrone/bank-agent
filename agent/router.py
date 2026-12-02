@@ -35,6 +35,9 @@ HISTORY_TURNS = 3
 SCHEDULED_WINDOW_DAYS = 90
 ROUTER_TIMEOUT_S = float(os.environ.get("ROUTER_TIMEOUT", "25"))
 AMOUNT_LABELS = {"scheduled": "Как в плановом", "last_payment": "Как в прошлый раз"}
+AMOUNT_REF_WORDS_RE = re.compile(r"планов|прошл|так же|такую же|столько же|как раньше|как обычно|как всегда")
+PAY_VERB_START_RE = re.compile(r"\s*(?:переведи|перевести|заплати|оплати|отправь)(?!\w)")  # «и» в имени получателя
+SIMPLE_AMOUNT_RE = re.compile(r"[-−–]\s*\d|руб|byn|бел\.")
 AMOUNT_ERROR_MARKERS = ("«amount»", "суммы ", "сумма должна")
 
 
@@ -214,12 +217,25 @@ def _parse_ask(data: dict[str, Any], reason: str, message: str, names: Sequence[
     return Decision("ask_user", reason, question=question, options=options[:MAX_OPTIONS], amount_options_for=cp), ""
 
 
+def amount_ref_allowed(message: str) -> str | None:
+    """Гейт amount_from: None — можно, иначе причина запрета (откат на правила). Число пользователя важнее ссылки."""
+    from agent.planner import _message_amounts
+
+    if _message_amounts(message):
+        return "В сообщении есть сумма — amount_from запрещён, берём число пользователя."
+    if not AMOUNT_REF_WORDS_RE.search(message.lower().replace("ё", "е")):
+        return "Пользователь не ссылался на плановый/прошлый платёж — amount_from запрещён."
+    return None
+
+
 def _parse_run_plan(
     data: dict[str, Any], reason: str, message: str, names: Sequence[str]
 ) -> tuple[Decision | None, str]:
     plan, amount_from, errors = _parse_plan(data)
     if plan is None:
         return None, " ".join(errors)
+    if amount_from and (denied := amount_ref_allowed(message)):
+        return None, denied
     errors = validate_plan(plan, message, names)
     if amount_from:  # число достанет код: у такого шага «amount» в плане нет и не нужно
         errors = [e for e in errors if "не хватает аргумента «amount»" not in e]
@@ -340,6 +356,27 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
         return True
     if state.partial is not None and state.awaiting == "amount" and amount_reference(plain) is not None:
         return True  # ответ «плановый»/«так же» на открытый вопрос о сумме — старый код (B-33), модель не нужна
+    from agent.planner import is_compound
+    from agent.rules import is_scheduled_list, scheduled_filter_text
+
+    rules = parse_rules(message, counterparties=names, pending_draft=state.pending_draft is not None)
+    if scheduled_filter_text(message) is not None or (rules is not None and is_scheduled_list(rules)):
+        return True  # «плановые платежи»: у модели нет такого инструмента
+    if rules is not None and rules.type != IntentType.UNKNOWN and state.pending_draft is not None:
+        return True  # D-007: правила сами снимут черновик новой командой
+    if (
+        rules is not None
+        and rules.type in (IntentType.NEW_PAYMENT, IntentType.REPEAT_PAYMENT)
+        and (not is_compound(message) or PAY_VERB_START_RE.match(message.lower()))
+        and not AMOUNT_REF_WORDS_RE.search(message.lower().replace("ё", "е"))
+    ):
+        # простая команда: получатель не распознан, сумма с минусом или «рублей» — ответ правил точнее модели
+        if (
+            not match_counterparty(rules.counterparty or "", names)
+            or rules.type == IntentType.REPEAT_PAYMENT
+            or SIMPLE_AMOUNT_RE.search(message.lower())
+        ):
+            return True
     rules_with_draft = parse_rules(message, counterparties=names, pending_draft=True)
     if rules_with_draft is not None and rules_with_draft.type in (
         IntentType.CONFIRM_YES,
