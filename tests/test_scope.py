@@ -117,6 +117,49 @@ UNSURE = [
     "у меня закончились деньги",
 ]
 
+PRODUCTS = [
+    "Как поменять тариф?",
+    "Как оформить бизнес-карту?",
+    "Как оформить бизнес-карту для ИП",
+    "Можно ли взять овердрафт?",
+    "Как открыть депозит?",
+    "Как открыть вклад?",
+    "Подключить эквайринг",
+    "Как подключить интернет-эквайринг",
+    "Сколько стоит обслуживание счёта?",
+    "Как подключить зарплатный проект?",
+    "Хочу взять кредит на оборудование",
+    "Какая ставка по кредиту?",
+    "Условия лизинга",
+    "Как заблокировать карту?",
+    "Нужен терминал оплаты в магазин",
+]
+
+
+@pytest.mark.parametrize("phrase", PRODUCTS)
+def test_bank_products(phrase: str) -> None:
+    assert classify_scope(phrase) == "bank"
+
+
+@pytest.mark.parametrize("phrase", ["Как оформить карту ИП", "Оформить бизнес-карту для ИП"])
+def test_card_for_ip_is_bank(phrase: str) -> None:
+    assert classify_scope(phrase) == "bank"
+
+
+@pytest.mark.parametrize("phrase", ["Как оформить ИП", "Оформить ИП в налоговой"])
+def test_register_ip_is_tax_legal(phrase: str) -> None:
+    assert classify_scope(phrase) == "tax_legal"
+
+
+@pytest.mark.parametrize("phrase", ["заказать картошку", "оформить картину"])
+def test_kart_prefix_not_bank(phrase: str) -> None:
+    assert classify_scope(phrase) != "bank"
+
+
+@pytest.mark.parametrize("phrase", ["карта мира", "вклад в науку", "вклад Эйнштейна в физику", "кредитор Иванов"])
+def test_product_lookalikes_not_bank(phrase: str) -> None:
+    assert classify_scope(phrase) in (None, "off_topic")
+
 
 @pytest.mark.parametrize("phrase", BANK)
 def test_bank(phrase: str) -> None:
