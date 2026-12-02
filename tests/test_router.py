@@ -189,11 +189,42 @@ def test_off_topic_refuses_without_router(llm_mode, make_agent):
     assert "не относится к моим полномочиям" in r.text
 
 
-def test_model_refuse_uses_template(llm_mode, make_agent):
-    llm = FakeLLM(router=[{"action": "refuse", "scope": "off_topic", "reason": "не про банк"}])
+def test_model_refuse_goes_to_consultant_template(llm_mode, make_agent):
+    # отказ модели не принимается как есть: консультант сам проверяет тему и отказывает шаблоном
+    llm = FakeLLM(
+        router=[{"action": "refuse", "scope": "off_topic", "reason": "не про банк"}],
+        other=[{"scope": "off_topic"}],
+    )
     r = make_agent(llm).handle("s", C20, "Посоветуй хорошего врача")
     assert "не относится к моим полномочиям" in r.text
-    assert any(t.title.startswith("Модель решила: отказать") for t in r.trace)
+    assert any(t.title.startswith("Модель решила: ") for t in r.trace)
+
+
+def test_model_refuse_on_bank_question_still_answers(llm_mode, make_agent):
+    # S16: «платёж не проходит, что делать?» — модель ошибочно отказала, консультант отвечает по делу
+    llm = FakeLLM(
+        router=[{"action": "refuse", "scope": "off_topic", "reason": "ошибка модели"}],
+        other=[{"scope": "bank", "answer": "Проверьте остаток и реквизиты.", "actions": []}],
+    )
+    r = make_agent(llm).handle("s", C20, "Что делать, если платёж не проходит?")
+    assert "не относится к моим полномочиям" not in r.text
+
+
+def test_counterparty_answer_continues_find_without_model(llm_mode, make_agent):
+    # S1: «последний платёж поставщику» → «Гамма» продолжает поиск, а не новый платёж с вопросом о сумме
+    llm = FakeLLM(
+        router=[
+            _plan({"tool": "find_payment", "args": {"counterparty": "поставщик"}}),
+            {"action": "ask_user", "question": "Какую сумму перевести ООО Гамма?", "amount_options_for": "ООО Гамма"},
+        ]
+    )
+    agent = make_agent(llm)
+    first = agent.handle("s", C20, "Найди мой последний платёж поставщику")
+    assert first.kind == ResponseKind.CLARIFICATION
+    calls = llm.router_calls
+    r = agent.handle("s", C20, "Гамма")
+    assert llm.router_calls == calls  # ответ на уточнение разобрал старый код
+    assert r.kind == ResponseKind.ANSWER and "сумму" not in r.text.lower()
 
 
 def test_model_consult_calls_consultant(llm_mode, make_agent):

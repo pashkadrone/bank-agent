@@ -350,7 +350,17 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     if state.partial is not None and state.awaiting == "amount" and amount_reference(plain) is not None:
         return True  # ответ «плановый»/«так же» на открытый вопрос о сумме — старый код (B-33), модель не нужна
     from agent.planner import is_compound
-    from agent.rules import is_scheduled_list, scheduled_filter_text
+    from agent.rules import is_scheduled_list, resolve_counterparty_text, scheduled_filter_text
+
+    if (
+        state.awaiting == "counterparty"
+        and state.awaiting_intent is not None
+        and state.partial is None
+        and resolve_counterparty_text(message, names)
+    ):
+        return (
+            True  # ответ «Гамма» на «какой контрагент?» — продолжает отложенный сценарий (_understand), не новый платёж
+        )
 
     rules = parse_rules(message, counterparties=names, pending_draft=state.pending_draft is not None)
     if scheduled_filter_text(message) is not None or (rules is not None and is_scheduled_list(rules)):
@@ -383,7 +393,12 @@ def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[D
     session: dict[str, Any] = {"open_draft": state.pending_draft is not None}
     if state.router_question:
         session["last_question"], session["last_options"] = state.router_question
-    return decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
+    decision, why = decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
+    if decision is not None and decision.action == "refuse":
+        # Явные «не по теме / налоги» уже отказаны classify_scope до модели. Отказ модели не принимаем — решает
+        # консультант (своя проверка темы + шаблон отказа): иначе «платёж не проходит, что делать?» получает отказ (S16).
+        decision = Decision("consult", f"модель предложила отказ ({decision.scope}) — проверит консультант")
+    return decision, why
 
 
 def remember(state: Any, message: str, response: Any) -> None:
