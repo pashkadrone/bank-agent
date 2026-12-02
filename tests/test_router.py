@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -467,3 +468,199 @@ def test_show_scheduled_payments_no_model(llm_mode, make_agent):
     r = make_agent(llm).handle("s", C20, "Покажи плановые платежи")
     assert llm.router_calls == 0
     assert "планов" in r.text.lower()
+
+
+# ---------- B-36: история чата для продолжений («повтори его», «а платежи?», «а Бете так же») ----------
+
+
+def _context(prompt: str) -> dict[str, Any]:
+    return json.loads(prompt.split("Контекст: ", 1)[1])
+
+
+def _find(counterparty: str) -> dict[str, Any]:
+    return _plan({"tool": "find_payment", "args": {"counterparty": counterparty}})
+
+
+def test_followup_repeat_after_find(llm_mode, make_agent):
+    repeat = _plan({"tool": "repeat_payment", "args": {"counterparty": "ООО Гамма"}})
+    llm = FakeLLM(router=[_find("ООО Гамма"), repeat])
+    agent = make_agent(llm)
+    first = agent.handle("s", C20, "Найди последний платёж Гамме")
+    assert first.kind == ResponseKind.ANSWER and llm.router_calls == 1
+    second = agent.handle("s", C20, "повтори его")
+    assert llm.router_calls == 2  # продолжение без имени идёт к модели, а не к правилам с вопросом «какой контрагент»
+    ctx = _context(llm.router_prompts[1])
+    assert ctx["recent"] == [{"user": "Найди последний платёж Гамме", "assistant": "нашёл последний платёж ООО Гамма"}]
+    assert ctx["session"]["last_counterparty"] == "ООО Гамма" and ctx["session"]["last_action"] == "find_payment"
+    assert second.kind == ResponseKind.CONFIRMATION_REQUIRED and second.draft is not None
+    assert second.draft.recipient_name == "ООО Гамма"
+
+
+def test_followup_payments_after_balance(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}), _plan({"tool": "list_payments", "args": {}})])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Сколько у меня денег?")
+    r = agent.handle("s", C20, "а платежи?")
+    assert llm.router_calls == 2
+    ctx = _context(llm.router_prompts[1])
+    assert ctx["recent"][-1]["assistant"] == "показал остаток" and ctx["session"]["last_action"] == "balance"
+    assert any((t.source or "").startswith("GET") and (t.source or "").endswith("/documents") for t in r.trace)
+
+
+def test_followup_same_for_beta_drops_alpha_draft_and_takes_amount_from_bank(llm_mode, make_agent, http):
+    beta = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Бета", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[beta])
+    agent = make_agent(llm)
+    draft = agent.handle("s", C20, "Переведи ООО Альфа 300")
+    assert draft.draft is not None and Decimal(draft.draft.amount) == Decimal("300.00")
+    signed_before = _signed(http)
+    r = agent.handle("s", C20, "а Бете так же")
+    assert _signed(http) == signed_before  # «так же» — не подпись
+    assert "не отправлен" in r.text or r.kind == ResponseKind.CLARIFICATION
+    assert llm.router_calls == 1 and r.kind == ResponseKind.CLARIFICATION and r.draft is None
+    assert "Какую сумму перевести ООО Бета?" in r.text  # чужая сумма (последний платёж Бете) не подставляется
+    assert any(s.startswith("Как в прошлый раз") for s in r.suggestions)  # кнопки B-33, суммы из API
+    st = agent._sessions["s"]
+    assert st.pending_draft is None and st.awaiting == "amount" and st.partial.counterparty == "ООО Бета"
+
+
+def test_same_counterparty_same_amount_uses_bank_data(llm_mode, make_agent):
+    pay = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[_find("ООО Гамма"), pay])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Найди последний платёж Гамме")
+    r = agent.handle("s", C20, "заплати столько же")
+    assert llm.router_calls == 2 and r.draft is not None and r.draft.recipient_name == "ООО Гамма"
+    assert any(t.title.startswith("Сумма взята из данных банка") and t.basis == Basis.FACT for t in r.trace)
+
+
+def test_router_prompts_have_no_api_data_after_dialogue(llm_mode, make_agent, http):
+    from contracts.bank import Attr
+
+    beta = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Бета", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}), _plan({"tool": "list_payments", "args": {}}), beta])
+    agent = make_agent(llm)
+    for message in ("Сколько у меня денег?", "а платежи?", "Переведи ООО Альфа 300", "а Бете так же", "объясни"):
+        agent.handle("s", C20, message)
+    assert llm.router_calls >= 3
+    docs = BankClient(C20, http=http).get_documents()
+    secrets = {str(d.id) for d in docs}
+    for d in docs:
+        for attr in (Attr.DOC_NUMBER, Attr.PURPOSE, Attr.CONTRAGENT_ACCOUNT, Attr.CUSTOMER_ACCOUNT, Attr.AMOUNT):
+            value = (d.attr(attr) or "").strip()
+            if len(value) >= 4:
+                secrets.add(value)
+    assert secrets
+    for prompt in llm.router_prompts:
+        ctx_text = prompt.split("Контекст: ", 1)[1]
+        assert not re.search(r"\d+[,.]\d{2}", ctx_text), ctx_text
+        assert not re.search(r"BY\d{2}", ctx_text), ctx_text
+        for secret in secrets:
+            assert secret not in ctx_text, secret
+
+
+def test_history_is_limited_by_env(llm_mode, make_agent, monkeypatch):
+    monkeypatch.setenv("ROUTER_HISTORY", "2")
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}})] * 5)
+    agent = make_agent(llm)
+    for _ in range(5):
+        agent.handle("s", C20, "Сколько у меня денег?")
+    assert all(len(_context(p)["recent"]) <= 2 for p in llm.router_prompts)
+    assert len(_context(llm.router_prompts[-1])["recent"]) == 2
+    assert len(agent._sessions["s"].router_history) <= 2
+
+
+def test_history_default_is_six(monkeypatch):
+    from agent import router
+
+    monkeypatch.delenv("ROUTER_HISTORY", raising=False)
+    assert router.HISTORY_TURNS == 6 and router.history_turns() == 6
+    monkeypatch.setenv("ROUTER_HISTORY", "x")
+    assert router.history_turns() == 6
+
+
+def _resp(kind: ResponseKind, text: str = "", titles: tuple[tuple[str, str | None], ...] = (), **kw: Any):
+    from contracts.agent import AgentResponse, StepKind, TraceStep
+
+    trace = [
+        TraceStep(n=i, kind=StepKind.API_CALL if src else StepKind.DECISION, title=title, source=src)
+        for i, (title, src) in enumerate(titles, 1)
+    ]
+    return AgentResponse(kind=kind, text=text, trace=trace, **kw)
+
+
+def test_summarize_short_and_without_digits():
+    from agent.router import summarize
+
+    names = ["ООО Альфа", "ООО Гамма"]
+    cases = [
+        _resp(ResponseKind.ANSWER, "Остаток 1 234,56 BYN", (("Остаток", "GET /api/v1/accounts/BY02X/balance"),)),
+        _resp(ResponseKind.ANSWER, "...", (("Получил историю платежей", "GET /api/v1/clients/1/documents"),)),
+        _resp(
+            ResponseKind.ANSWER,
+            "Платёж 20099001 на 300,00",
+            (
+                ("Получил историю платежей", "GET /api/v1/clients/1/documents"),
+                ("Выбрал самый поздний из 2 платежей ООО Гамма", None),
+            ),
+        ),
+        _resp(
+            ResponseKind.ANSWER,
+            "...",
+            (
+                ("Остаток", "GET /api/v1/accounts/BY02X/balance"),
+                ("Плановые", "GET /api/v1/clients/1/scheduled-payments"),
+            ),
+        ),
+        _resp(ResponseKind.CLARIFICATION, "Какую сумму перевести ООО Альфа?"),
+        _resp(ResponseKind.CLARIFICATION, "Какому поставщику?"),
+        _resp(ResponseKind.CLARIFICATION, "Выберите счёт 39330010 или 39330020"),
+        _resp(ResponseKind.ERROR, "Банк вернул 500 на сумму 12,00"),
+        _resp(ResponseKind.ANSWER, "x", (("Тема: off_topic — отказ по шаблону", None),)),
+        _resp(ResponseKind.ANSWER, "x", (("Пользователь отказался", None),)),
+        _resp(ResponseKind.ANSWER, "x" * 500, (("Модель решила: ответить как консультант", None),)),
+        _resp(ResponseKind.ANSWER, "x", (("Подписал", "POST /api/v1/clients/1/documents/2/sign"),)),
+    ]
+    out = [summarize(r, names) for r in cases]
+    assert out[0] == "показал остаток" and out[1] == "показал последние платежи"
+    assert out[2] == "нашёл последний платёж ООО Гамма" and out[3] == "показал прогноз до конца месяца"
+    assert out[4] == "спросил сумму" and out[5] == "спросил: Какому поставщику?" and out[6] == "спросил уточнение"
+    assert out[8] == "отказал: не по теме" and out[9] == "платёж отменён" and out[10].startswith("ответил консультант")
+    assert out[11] == "платёж отправлен в банк"
+    for text in out:
+        assert 0 < len(text) <= 120 and not re.search(r"\d", text), text
+
+
+def test_model_invented_counterparty_falls_back_to_rules(llm_mode, make_agent):
+    llm = FakeLLM(router=[_find("ООО Альфа")])
+    r = make_agent(llm).handle("s", C20, "Найди мой последний платёж поставщику")
+    assert llm.router_calls == 1 and r.kind == ResponseKind.CLARIFICATION and r.draft is None
+    assert "контрагента" in r.text.lower() and "ООО Бета" in r.text
+    assert any("контрагент не назван в сообщении" in t.detail for t in r.trace)
+
+
+def test_counterparty_named_in_case_is_accepted(llm_mode, make_agent):
+    pay = _plan({"tool": "new_payment", "args": {"counterparty": "ООО Гамма", "amount_from": "last_payment"}})
+    llm = FakeLLM(router=[pay])
+    r = make_agent(llm).handle("s", C20, "Заплати Гамме столько же, сколько в прошлый раз")
+    assert r.draft is not None and r.draft.recipient_name == "ООО Гамма"
+
+
+def test_period_followup_after_find_skips_model(llm_mode, make_agent):
+    llm = FakeLLM(router=[_find("ООО Альфа")])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Найди платёж Альфе")
+    assert llm.router_calls == 1
+    r = agent.handle("s", C20, "а за октябрь?")
+    assert llm.router_calls == 1  # уточнение периода — кодом, без модели
+    assert r.kind == ResponseKind.ANSWER and r.draft is None and "Альфа" in r.text
+    assert any(t.title.startswith("Продолжение: платёж ООО Альфа") and t.basis == Basis.ASSUMPTION for t in r.trace)
+    assert any((t.source or "").endswith("/documents") for t in r.trace)
+
+
+def test_period_followup_not_after_other_action(llm_mode, make_agent):
+    llm = FakeLLM(router=[_plan({"tool": "balance", "args": {}}), _plan({"tool": "list_payments", "args": {}})])
+    agent = make_agent(llm)
+    agent.handle("s", C20, "Сколько у меня денег?")
+    agent.handle("s", C20, "а за октябрь?")
+    assert llm.router_calls == 2

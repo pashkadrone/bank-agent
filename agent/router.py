@@ -31,13 +31,23 @@ AMOUNT_TOOLS = ("new_payment", "repeat_payment")
 MAX_ROUTER_STEPS = 4
 MAX_OPTIONS = 4
 MAX_NAME_LEN = 60
-HISTORY_TURNS = 3
+HISTORY_TURNS = 6  # реплик в истории для модели; env ROUTER_HISTORY переопределяет
+SUMMARY_LIMIT = 120
 SCHEDULED_WINDOW_DAYS = 90
 ROUTER_TIMEOUT_S = float(os.environ.get("ROUTER_TIMEOUT", "25"))
 AMOUNT_LABELS = {"scheduled": "Как в плановом", "last_payment": "Как в прошлый раз"}
+DATA_REF_WORDS_RE = re.compile(r"планов|прошл|как обычно|как всегда|как раньше")  # явная ссылка на данные контрагента
 AMOUNT_REF_WORDS_RE = re.compile(r"планов|прошл|так же|такую же|столько же|как раньше|как обычно|как всегда")
 PAY_VERB_START_RE = re.compile(r"\s*(?:переведи|перевести|заплати|оплати|отправь)(?!\w)")  # «и» в имени получателя
 AMOUNT_ERROR_MARKERS = ("«amount»", "суммы ", "сумма должна")
+
+
+def history_turns() -> int:
+    """Глубина истории для модели: env ROUTER_HISTORY (читается при каждом вызове), по умолчанию HISTORY_TURNS."""
+    try:
+        return max(0, int(os.environ.get("ROUTER_HISTORY", HISTORY_TURNS)))
+    except ValueError:
+        return HISTORY_TURNS
 
 
 def agent_mode() -> str:
@@ -59,6 +69,7 @@ class Decision:
     options: list[str] = field(default_factory=list)
     amount_options_for: str | None = None  # контрагент (канонически), для которого код подставит суммы в кнопки
     scope: str | None = None  # для refuse
+    continuation: str | None = None  # B-36: контрагент, чей поиск продолжает короткое уточнение периода (без модели)
 
 
 # ---------- Промпт ----------
@@ -83,6 +94,7 @@ _SYSTEM_PROMPT = """Ты маршрутизатор банковского ас�
 ПРАВИЛА СУММЫ. Число в сообщении — amount как есть (копейки, минус), amount_from не ставь. amount_from ("scheduled" — плановый платёж контрагенту, "last_payment" — его последний платёж) только по словам «плановый / как в прошлый раз / так же / столько же». Нет ни числа, ни таких слов — ask_user. «Подпиши / отправь / подтверди» — не сумма и не платёж.
 Контрагент — только из списка (падежи можно: «Альфе» = «ООО Альфа»), похожего не подставляй: {names}
 Если в контексте есть последний вопрос и варианты, а пользователь отвечает на него — продолжи прерванное действие.
+История: recent — что уже было. «Его», «так же», «а Бете», «а за октябрь» относятся к last_counterparty/last_action. Выполняй ТЕКУЩЕЕ сообщение; историю используй только чтобы понять, о ком и о чём речь. Сумму из истории не бери: сумма — только из текущего сообщения или amount_from.
 
 Примеры:
 «Переведи ООО Альфа» -> {{"action":"ask_user","question":"Какую сумму перевести ООО Альфа?","options":[],"amount_options_for":"ООО Альфа","reason":"сумма не названа"}}
@@ -90,6 +102,8 @@ _SYSTEM_PROMPT = """Ты маршрутизатор банковского ас�
 «скажи сколько у меня денег и переведи альфа 25,34» -> {{"action":"run_plan","steps":[{{"tool":"balance","args":{{}}}},{{"tool":"new_payment","args":{{"counterparty":"ООО Альфа","amount":25.34}}}}],"reason":"остаток и платёж"}}
 «Заплати Гамме столько же, сколько в прошлый раз» -> {{"action":"run_plan","steps":[{{"tool":"new_payment","args":{{"counterparty":"ООО Гамма","amount_from":"last_payment"}}}}],"reason":"сумма как в прошлый раз"}}
 «Сколько у меня денег и хватит ли до конца месяца» -> {{"action":"run_plan","steps":[{{"tool":"balance","args":{{}}}},{{"tool":"forecast","args":{{}}}}],"reason":"остаток и прогноз"}}
+recent «нашёл последний платёж ООО Гамма», «повтори его» -> {{"action":"run_plan","steps":[{{"tool":"repeat_payment","args":{{"counterparty":"ООО Гамма"}}}}],"reason":"его = last_counterparty"}}
+recent «показал остаток», «а платежи?» -> {{"action":"run_plan","steps":[{{"tool":"list_payments","args":{{}}}}],"reason":"продолжение: платежи"}}
 «Закажи пиццу» -> {{"action":"refuse","scope":"off_topic","reason":"не про банк"}}
 «Как избежать кассового разрыва?» -> {{"action":"consult","reason":"совет по финансам ИП"}}
 """
@@ -102,11 +116,13 @@ def _names_json(names: Sequence[str]) -> str:
 def build_messages(
     message: str, names: Sequence[str], session: dict[str, Any], history: Sequence[tuple[str, str]]
 ) -> list[dict[str, str]]:
-    """Контекст для модели: сообщение, имена контрагентов, состояние сессии, 3 последние реплики. Данных API нет."""
+    """Контекст для модели: сообщение, имена контрагентов, состояние сессии, последние реплики (выжимки без чисел). Данных API нет."""
     context = {
         "message": message,
         "session": session,
-        "recent": [{"user": u, "assistant": a} for u, a in list(history)[-HISTORY_TURNS:]],
+        "recent": [
+            {"user": u, "assistant": a} for u, a in (list(history)[-history_turns() :] if history_turns() else [])
+        ],
     }
     return [
         {"role": "system", "content": _SYSTEM_PROMPT.format(names=_names_json(names))},
@@ -367,8 +383,15 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
         return True  # «плановые платежи»: у модели нет такого инструмента
     if rules is not None and rules.type != IntentType.UNKNOWN and state.pending_draft is not None:
         return True  # D-007: правила сами снимут черновик новой командой
+    followup = (  # B-36: «повтори его», «а платежи?» без названного контрагента, но с историей — модель поймёт по контексту
+        rules is not None
+        and rules.type == IntentType.REPEAT_PAYMENT
+        and bool(state.router_history)
+        and match_counterparty(rules.counterparty or "", names) is None
+    )
     if (
         rules is not None
+        and not followup
         and rules.type in (IntentType.NEW_PAYMENT, IntentType.REPEAT_PAYMENT)
         and (not is_compound(message) or PAY_VERB_START_RE.match(message.lower()))
         and not AMOUNT_REF_WORDS_RE.search(message.lower().replace("ё", "е"))
@@ -386,14 +409,63 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     )
 
 
+def _unnamed_counterparty(state: Any, message: str, d: Decision, names: Sequence[str]) -> str | None:
+    """Модель не выдумывает контрагента: он назван в текущем сообщении (с падежами), равен last_counterparty
+    (продолжения «повтори его») или это ответ на открытый вопрос. Иначе — откат на правила («Уточните контрагента»)."""
+    if d.action != "run_plan" or d.plan is None or state.router_question:
+        return None
+    last = _mem(state).get("last_counterparty")
+    for step in d.plan.steps:
+        if step.tool not in ("find_payment", "repeat_payment", "new_payment"):
+            continue
+        cp = match_counterparty(str(step.args.get("counterparty") or ""), names)
+        if cp is None or cp == last or match_counterparty(message, [cp]) is not None:
+            continue
+        return "контрагент не назван в сообщении"
+    return None
+
+
+PERIOD_FOLLOWUP_STOP_RE = re.compile(
+    r"перев|заплат|оплат|отправ|повтор|покаж|найд|сколько|остат|прогноз|планов|подпиш|подтверд|баланс|\d+[,.]\d{2}"
+)
+
+
+def period_followup(state: Any, message: str, names: Sequence[str]) -> Decision | None:
+    """«а за октябрь?» после поиска платежа: короткое уточнение периода → тот же find_payment с новым периодом.
+    Детерминированно, модель не нужна. Нужны: last_action=find_payment, last_counterparty, период в сообщении,
+    нет контрагента, команды и суммы."""
+    from agent.intents import normalize_period
+
+    mem = _mem(state)
+    cp = mem.get("last_counterparty")
+    if mem.get("last_action") != "find_payment" or not cp or state.router_question or state.partial is not None:
+        return None
+    plain = message.lower().replace("ё", "е")
+    if len(plain.split()) > 6 or PERIOD_FOLLOWUP_STOP_RE.search(plain) or match_counterparty(message, names):
+        return None
+    if normalize_period(message)[0] is None:
+        return None
+    plan = Plan(steps=[PlanStep(tool="find_payment", args={"counterparty": cp, "period_text": message.strip()})])
+    return Decision("run_plan", "уточнение периода к прошлому поиску", plan=plan, continuation=cp)
+
+
 def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[Decision | None, str | None]:
     """(решение, None) | (None, причина отката) | (None, None) — модель не вызывалась."""
+    mem = _mem(state)
+    mem["names"] = list(ctx.names)  # remember() не получает ctx: имена нужны для канонических имён в выжимке
+    if (follow := period_followup(state, message, ctx.names)) is not None:
+        return follow, None
     if agent._llm is None or skip_model(state, message, plain, ctx.names):  # noqa: SLF001
         return None, None
     session: dict[str, Any] = {"open_draft": state.pending_draft is not None}
+    for key in ("last_counterparty", "last_action"):
+        if mem.get(key):
+            session[key] = mem[key]
     if state.router_question:
         session["last_question"], session["last_options"] = state.router_question
     decision, why = decide(agent._llm, message, ctx.names, session, state.router_history)  # noqa: SLF001
+    if decision is not None and (why := _unnamed_counterparty(state, message, decision, ctx.names)):
+        return None, why
     if decision is not None and decision.action == "refuse":
         # Явные «не по теме / налоги» уже отказаны classify_scope до модели. Отказ модели не принимаем — решает
         # консультант (своя проверка темы + шаблон отказа): иначе «платёж не проходит, что делать?» получает отказ (S16).
@@ -401,13 +473,106 @@ def route(agent: Any, state: Any, ctx: Any, message: str, plain: str) -> tuple[D
     return decision, why
 
 
+def _mem(state: Any) -> dict[str, Any]:
+    """Память роутера в сессии (рядом с router_history): names, last_counterparty, last_action. Только имена и коды."""
+    mem = getattr(state, "router_mem", None)
+    if mem is None:
+        mem = {}
+        state.router_mem = mem
+    return mem
+
+
+_DIGITS_RE = re.compile(r"\d+")
+
+
+def _classify(response: Any, names: Sequence[str]) -> tuple[list[tuple[str, str]], str | None]:
+    """Что агент сделал: [(код действия, фраза)] и контрагент (каноническое имя). Из kind, источников API и
+    фиксированных заголовков шагов trace; response.text не читается (кроме первой строки вопроса CLARIFICATION)."""
+    from contracts.agent import ResponseKind, StepKind
+
+    trace = list(getattr(response, "trace", []) or [])
+    titles = [t.title for t in trace]
+    sources = [t.source or "" for t in trace]
+    low = " | ".join(titles).lower()
+    cp: str | None = None
+    draft = getattr(response, "draft", None)
+    if draft is not None:
+        cp = match_counterparty(str(draft.recipient_name), names)
+    for t in trace:
+        if cp is None and t.kind in (StepKind.VALIDATION, StepKind.DECISION):
+            cp = match_counterparty(t.title, names)
+    who = f" {cp}" if cp else ""
+    kind = response.kind
+
+    if any(src.endswith("/sign") for src in sources):
+        return [("payment_sent", "платёж отправлен в банк")], cp
+    if "пользователь отказался" in low:
+        return [("payment_cancelled", "платёж отменён")], cp
+    if kind == ResponseKind.OTP_REQUIRED:
+        return [("new_payment", f"запросил SMS-код для платежа{who}")], cp
+    if kind == ResponseKind.CONFIRMATION_REQUIRED:
+        repeat = "из прошлого платежа" in low or "взял за основу последний платёж" in low
+        return [("repeat_payment" if repeat else "new_payment", f"подготовил черновик платежа{who} — ждёт да/нет")], cp
+    if kind == ResponseKind.CLARIFICATION:
+        text = re.sub(r"[*_`]", "", str(response.text or "")).strip().split("\n")[0][:80]
+        if "сумм" in text.lower():
+            phrase = "спросил сумму"
+        elif text and not _DIGITS_RE.search(text):
+            phrase = f"спросил: {text}"
+        else:
+            phrase = "спросил уточнение"
+        return [("ask_user", phrase)], cp
+    if kind == ResponseKind.ERROR:
+        return [("error", "не получилось выполнить запрос")], cp
+    if "off_topic" in low:
+        return [("refuse", "отказал: не по теме")], cp
+    if "tax_legal" in low:
+        return [("refuse", "отказал: налоги и право")], cp
+    if "консультант" in low or "это вопрос, а не команда" in low or "подобрал статьи" in low:
+        return [("consult", "ответил консультант на вопрос")], cp
+
+    balance = any("/balance" in src for src in sources)
+    scheduled = any("/scheduled-payments" in src for src in sources)
+    docs = any(src.startswith("GET") and src.endswith("/documents") for src in sources)
+    parts: list[tuple[str, str]] = []
+    if balance and scheduled:
+        parts.append(("forecast", "показал прогноз до конца месяца"))
+    elif balance:
+        parts.append(("balance", "показал остаток"))
+    elif scheduled:
+        parts.append(("scheduled", "показал плановые платежи"))
+    if docs and not (balance and scheduled):
+        if cp:
+            parts.append(("find_payment", f"нашёл последний платёж{who}"))
+        else:
+            parts.append(("list_payments", "показал последние платежи"))
+    if not parts:
+        parts.append(("answer", "ответил на запрос"))
+    return parts, cp
+
+
+def summarize(response: Any, names: Sequence[str]) -> str:
+    """Выжимка ответа для истории роутера: что сделал агент, без сумм, дат, номеров, реквизитов и текстов API.
+    Имя контрагента — только каноническое из справочника; цифры вычищаются как страховка."""
+    parts, _ = _classify(response, names)
+    text = "; ".join(phrase for _, phrase in parts)
+    return re.sub(r"\s+", " ", _DIGITS_RE.sub("", text)).strip()[:SUMMARY_LIMIT]
+
+
 def remember(state: Any, message: str, response: Any) -> None:
-    """Запомнить реплику для контекста следующего хода: тексты пользователя и короткие вопросы агента, без данных API."""
+    """Запомнить реплику для контекста следующего хода: текст пользователя и выжимка действия агента (без данных API),
+    плюс last_counterparty / last_action для «его», «так же», «а Бете»."""
     from contracts.agent import ResponseKind
 
+    mem = _mem(state)
+    names = mem.get("names") or []
+    parts, cp = _classify(response, names)
+    state.router_history.append((message[:200], summarize(response, names)))
+    del state.router_history[: -max(history_turns(), 1)]
+    if cp:
+        mem["last_counterparty"] = cp
+    mem["last_action"] = parts[-1][0]
     asked = response.kind == ResponseKind.CLARIFICATION
-    state.router_history.append((message[:200], response.text[:120] if asked else f"[{response.kind.value}]"))
-    del state.router_history[:-HISTORY_TURNS]
     masked, state.router_masked = state.router_masked, None
     state.router_question = (response.text[:200], masked or list(response.suggestions[:MAX_OPTIONS])) if asked else None
 
@@ -469,7 +634,9 @@ def _ask(agent: Any, state: Any, bank: Any, ctx: Any, trace: Any, d: Decision, q
     return AgentResponse(kind=ResponseKind.CLARIFICATION, text=text, suggestions=[*shown, *d.options][:MAX_OPTIONS])
 
 
-def _apply_amount_from(agent: Any, state: Any, bank: Any, ctx: Any, trace: Any, d: Decision, intents: list[Any]) -> Any:
+def _apply_amount_from(
+    agent: Any, state: Any, bank: Any, ctx: Any, trace: Any, d: Decision, intents: list[Any], message: str = ""
+) -> Any:
     """Подставить сумму шагу, у которого amount_from. Вернуть ответ-вопрос, если число достать не удалось."""
     from agent.core import format_money
     from agent.intents import Intent, IntentType
@@ -485,6 +652,18 @@ def _apply_amount_from(agent: Any, state: Any, bank: Any, ctx: Any, trace: Any, 
         trace.add(StepKind.DECISION, "Сумма повтора — как в последнем платеже", detail, Basis.FACT)
         return None
     cp = resolve_counterparty_text(intent.counterparty, ctx.names) or intent.counterparty or ""
+    last_cp = _mem(state).get("last_counterparty")
+    if cp != last_cp and not DATA_REF_WORDS_RE.search(message.lower().replace("ё", "е")):
+        # «а Бете так же» после диалога об Альфе: «так же» не значит «как последний платёж Бете» — спрашиваем сумму
+        trace.add(
+            StepKind.VALIDATION,
+            "Сумму по «так же» для другого контрагента не беру",
+            f"Прошлый контрагент — {last_cp or 'нет'}, сейчас — {cp}; без явной ссылки на его данные спрашиваю сумму.",
+            Basis.GAP,
+        )
+        return _ask(
+            agent, state, bank, ctx, trace, Decision("ask_user", amount_options_for=cp), f"Какую сумму перевести {cp}?"
+        )
     name, unp = agent._pick_option(resolve_counterparty(cp, ctx.counterparties, ctx.documents))  # noqa: SLF001
     resolved = resolve_amount(d.amount_from, agent, bank, ctx, name, unp) if name else None
     if resolved is None:
@@ -516,6 +695,8 @@ def execute(agent: Any, state: Any, bank: Any, ctx: Any, session_id: str, messag
     from contracts.agent import Basis, StepKind
 
     title = f"Модель решила: {_describe(d)}"
+    if d.continuation:
+        title = f"Продолжение: платёж {d.continuation} за период из прошлого вопроса"
     trace.add(StepKind.DECISION, title, d.reason or "причина не указана", Basis.ASSUMPTION, data={"action": d.action})
     if d.action == "consult":
         examples = list(CAPABILITY_EXAMPLES)
@@ -533,7 +714,7 @@ def execute(agent: Any, state: Any, bank: Any, ctx: Any, session_id: str, messag
     assert d.plan is not None
     intents = plan_to_intents(d.plan)
     if d.amount_from:
-        asked = _apply_amount_from(agent, state, bank, ctx, trace, d, intents)
+        asked = _apply_amount_from(agent, state, bank, ctx, trace, d, intents, message)
         if asked is not None:
             asked.trace = trace.steps
             return asked
