@@ -17,11 +17,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from agent.bank_client import BankClient, BankError, CallInfo
+from agent.consultant import classify_scope
 from agent.errors import describe_failure, failure_text
 from agent.intents import Intent, IntentType
 from agent.llm import LLMClient
 from agent.nlu import parse_intent
-from agent.rules import explain_request, resolve_counterparty_text
+from agent.rules import explain_request, parse_rules, resolve_counterparty_text
 from agent.validation import (
     CounterpartyMatch,
     CounterpartyOption,
@@ -73,6 +74,7 @@ def _banking_actions(message: str, names: list[str]) -> int:
 
 
 # Намерения, для которых план не строим: ответы на черновик/объяснение.
+SCOPE_SOURCE = "scope"  # намерение определено по теме сообщения (отказ консультанта), LLM не вызывали
 NOT_PLANNED = {IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.EXPLAIN}
 READ_ONLY_INTENTS = {IntentType.FIND_PAYMENT, IntentType.BALANCE, IntentType.FORECAST}
 RETRY_PHRASES = {"повторить", "повтори попытку", "повторить попытку", "попробуй еще раз", "попробовать еще раз"}
@@ -332,7 +334,8 @@ class BankAgent:
                 http_status=ctx.cp_error.status,
             )
         planned = None
-        if self._llm is not None and source != "context" and not carried and intent.type not in NOT_PLANNED:
+        can_plan = source not in ("context", SCOPE_SOURCE) and not carried and intent.type not in NOT_PLANNED
+        if self._llm is not None and can_plan:
             planned = self._try_plan(state, bank, ctx, session_id, message, trace)
         if planned is not None:
             response = planned
@@ -814,6 +817,13 @@ class BankAgent:
             if name and (by_rules.type == IntentType.UNKNOWN or by_rules.type == pending.type):
                 return pending.model_copy(update={"counterparty": name}), "context"
 
+        # Тема не про банк (не по теме / налоги-право) и правила не узнали команду: сразу консультанту,
+        # без LLM-разбора (иначе модель принимает «закажи пиццу» за платёж).
+        if classify_scope(message) in ("off_topic", "tax_legal") and (
+            parse_rules(message, counterparties=ctx.names, pending_draft=state.pending_draft is not None) is None
+        ):
+            return Intent(type=IntentType.UNKNOWN, source=SCOPE_SOURCE), SCOPE_SOURCE
+
         intent = parse_intent(
             message, counterparties=ctx.names, pending_draft=state.pending_draft is not None, llm=self._llm
         )
@@ -912,7 +922,16 @@ class BankAgent:
             # D-015: не команда — отвечает консультант (база знаний + данные клиента; отказ на чужие темы).
             from agent.consultant import consult
 
-            trace.add(StepKind.INTENT, "Это вопрос, а не команда", "Отвечает консультант.", Basis.ASSUMPTION)
+            if intent.source == SCOPE_SOURCE:
+                trace.add(
+                    StepKind.INTENT,
+                    "Это не банковская команда: тема вне моих полномочий",
+                    "Правила не нашли команды, по ключевым словам — не по теме или налоги/право; "
+                    "разбор моделью пропущен, отвечает консультант.",
+                    Basis.ASSUMPTION,
+                )
+            else:
+                trace.add(StepKind.INTENT, "Это вопрос, а не команда", "Отвечает консультант.", Basis.ASSUMPTION)
             return consult(
                 state.message, bank, ctx.documents, self._llm, trace, state.pending_draft, list(CAPABILITY_EXAMPLES)
             )

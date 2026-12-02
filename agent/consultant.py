@@ -39,9 +39,11 @@ REFUSAL_OFF_TOPIC = (
     "Я помогаю с вашим бизнес-счётом: платежи, остатки, прогноз, статусы и финансы ИП."
 )
 REFUSAL_TAX_LEGAL = (
-    "Налоговые и юридические консультации не входят в мои полномочия — уточните, пожалуйста, у бухгалтера или юриста. "
-    "Могу показать ваши платежи и прогноз до конца месяца, это поможет подготовиться."
+    "Налоговые и юридические вопросы не входят в мои полномочия. По налогам лучше уточнить у бухгалтера. "
+    "Могу показать ваши последние платежи или прогноз до конца месяца с плановыми платежами."
 )
+TAX_SUGGESTIONS = ["Покажи последние платежи", "Хватит ли денег до конца месяца?", "Сколько у меня денег?"]
+
 NO_ARTICLE = (
     "В справке банка нет ответа на этот вопрос, а придумывать я не буду. "
     "Могу показать остаток, последние платежи или прогноз."
@@ -323,8 +325,9 @@ def _refusal(scope: Scope, trace: Any, how: str) -> AgentResponse:
     title = "Вопрос не по теме банка" if scope == "off_topic" else "Налоговый или юридический вопрос"
     trace.add(StepKind.DECISION, f"Тема: {scope} — отказ по шаблону", how, Basis.ASSUMPTION)
     text = REFUSAL_OFF_TOPIC if scope == "off_topic" else REFUSAL_TAX_LEGAL
+    suggestions = REFUSAL_SUGGESTIONS if scope == "off_topic" else TAX_SUGGESTIONS
     trace.add(StepKind.DECISION, title, "Отвечаю шаблоном кода: такие вопросы вне моих полномочий.", Basis.FACT)
-    return AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=list(REFUSAL_SUGGESTIONS))
+    return AgentResponse(kind=ResponseKind.ANSWER, text=text, suggestions=list(suggestions))
 
 
 def _fallback(articles: list[Article], trace: Any, reason: str, examples: list[str]) -> AgentResponse:

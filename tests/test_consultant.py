@@ -16,6 +16,7 @@ from agent.consultant import (
     NO_TERMS,
     REFUSAL_OFF_TOPIC,
     REFUSAL_TAX_LEGAL,
+    TAX_SUGGESTIONS,
     client_summary,
     find_articles,
     unsupported_sentences,
@@ -208,3 +209,62 @@ def test_empty_model_and_relevant_article_gives_article_text(make_agent):
     agent, _ = make_agent()
     r = agent.handle("s", C20, "Что делать, если платёж не проходит?")
     assert r.kind == ResponseKind.ANSWER and "Частые причины" in r.text
+
+
+class _NoLLM(FakeLLM):
+    """Любой вызов модели (разбор намерения, планировщик, консультант) — ошибка теста."""
+
+    def extract(self, message, counterparties):  # type: ignore[no-untyped-def]
+        raise AssertionError("LLM parse_intent не должен вызываться")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=self._boom)),
+            with_options=lambda **_: SimpleNamespace(
+                chat=SimpleNamespace(completions=SimpleNamespace(create=self._boom))
+            ),
+        )
+
+    @staticmethod
+    def _boom(**_: Any) -> Any:
+        raise AssertionError("LLM не должен вызываться")
+
+
+@pytest.mark.parametrize("phrase", ["Напиши мне код на питоне сортировку", "Закажи пиццу в додо компанию"])
+def test_off_topic_goes_to_consultant_without_llm(tmp_path, monkeypatch, phrase):
+    monkeypatch.setenv("AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    mock_bank.reset_state()
+    http = TestClient(mock_bank.app)
+    agent = BankAgent(bank_factory=lambda cid, sid: BankClient(cid, session_id=sid, http=http), llm=_NoLLM())
+    r = agent.handle("s", C20, phrase)
+    assert r.text == REFUSAL_OFF_TOPIC and "получател" not in r.text
+    assert any("вне моих полномочий" in s.title for s in r.trace)
+
+
+def test_tax_rate_refusal_has_new_text_and_buttons(make_agent):
+    agent, _ = make_agent()
+    r = agent.handle("s", C20, "Какая ставка налога для ИП?")
+    assert r.text == REFUSAL_TAX_LEGAL and "бухгалтер" in r.text
+    assert r.suggestions == TAX_SUGGESTIONS
+
+
+def test_tax_suggestions_are_recognised_commands():
+    from agent.rules import parse_rules
+
+    for phrase in TAX_SUGGESTIONS:
+        assert parse_rules(phrase, counterparties=["ООО Альфа"]) is not None, phrase
+
+
+def test_off_topic_plus_balance_still_shows_balance(make_agent):
+    agent, _ = make_agent()
+    r = agent.handle("s", C20, "Напиши код на Python и покажи баланс")
+    assert r.text != REFUSAL_OFF_TOPIC and "BYN" in r.text
+
+
+def test_yes_with_open_draft_still_confirms(make_agent):
+    agent, _ = make_agent()
+    draft = agent.handle("s", C20, "Повтори последний платёж Бете").draft
+    assert draft is not None
+    r = agent.handle("s", C20, "да")
+    assert r.kind != ResponseKind.CLARIFICATION and "не нашёл" not in r.text.lower()
