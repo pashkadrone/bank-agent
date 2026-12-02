@@ -377,11 +377,11 @@ def skip_model(state: Any, message: str, plain: str, names: Sequence[str]) -> bo
     """True — модель не вызываем, работает прежний детерминированный код: «да»/«нет»/SMS, объяснение, повтор
     после ошибки, быстрый отказ по теме. Подпись так и остаётся за кнопкой/«да» и SMS-кодом."""
     from agent.consultant import classify_scope
-    from agent.core import OTP_CODE_RE, OTP_RESEND_RE, RETRY_PHRASES, amount_reference
+    from agent.core import GREETING_RE, OTP_CODE_RE, OTP_RESEND_RE, RETRY_PHRASES, amount_reference
     from agent.intents import IntentType
     from agent.rules import explain_request, parse_rules
 
-    if plain in RETRY_PHRASES or explain_request(plain):
+    if plain in RETRY_PHRASES or explain_request(plain) or GREETING_RE.fullmatch(plain):
         return True
     if OTP_CODE_RE.fullmatch(plain.replace(" ", "")) or OTP_RESEND_RE.search(plain):
         return True

@@ -114,8 +114,13 @@ def test_balance(agent):
     assert "44 780,00 BYN" in r.text
 
 
-def test_unknown_message(agent):
-    r = agent.handle("a", C20, "привет")  # D-015: без LLM консультант отвечает статьёй «Что умеет помощник»
+def test_greeting_and_unknown_message(agent):
+    hi = agent.handle("a", C20, "Привет!")
+    assert hi.kind == ResponseKind.ANSWER
+    assert hi.text == "Здравствуйте! Я ИИ-помощник СберБизнес. Чем могу вам помочь?"
+    assert hi.suggestions
+
+    r = agent.handle("a", C20, "что ты умеешь")  # D-015: без LLM консультант отвечает статьёй «Что умеет помощник»
     assert r.kind == ResponseKind.ANSWER and "Я помогаю" in r.text and r.suggestions
 
 

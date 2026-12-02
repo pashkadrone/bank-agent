@@ -222,11 +222,10 @@ function formatSignedForecast(raw: string | null, currency: string): { text: str
 interface Props {
   chat: AssistantChatState
   client: ClientInfo | null
-  onBack: () => void
   onNavigate: (tab: TabId) => void
 }
 
-export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
+export function AssistantScreen({ chat, client, onNavigate }: Props) {
   const [input, setInput] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openDraftId, setOpenDraftId] = useState<string | null>(null)
@@ -323,29 +322,6 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
           <button
             type="button"
             className="frost assistant-icon-btn"
-            onClick={onBack}
-            aria-label="Назад на Главную"
-            title="Назад на Главную"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M19 12H5" />
-              <path d="m11 18-6-6 6-6" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className="frost assistant-icon-btn"
             onClick={() => setDrawerOpen(true)}
             aria-label="Список чатов"
             title="Список чатов"
@@ -361,15 +337,9 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path d="M4 7h16" />
-              <path d="M4 12h16" />
-              <path d="M4 17h12" />
+              <path d="M19 12H5" />
+              <path d="m11 18-6-6 6-6" />
             </svg>
-            {chat.threads.length > 1 && (
-              <span className="assistant-icon-badge" aria-hidden="true">
-                {chat.threads.length}
-              </span>
-            )}
           </button>
         </div>
 

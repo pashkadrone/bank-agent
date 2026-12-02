@@ -92,7 +92,6 @@ export default function App() {
           <AssistantScreen
             chat={chat}
             client={currentClient}
-            onBack={() => setScreen('home')}
             onNavigate={(tab) => setScreen(tab)}
           />
         )

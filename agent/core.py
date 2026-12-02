@@ -88,6 +88,10 @@ SCOPE_SOURCE = "scope"  # намерение определено по теме 
 NOT_PLANNED = {IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.EXPLAIN}
 READ_ONLY_INTENTS = {IntentType.FIND_PAYMENT, IntentType.BALANCE, IntentType.FORECAST}
 RETRY_PHRASES = {"повторить", "повтори попытку", "повторить попытку", "попробуй еще раз", "попробовать еще раз"}
+GREETING_RE = re.compile(
+    r"^(?:привет(?:ик|ствую)?|здравствуй(?:те)?|добр(?:ое\s+утро|ый\s+(?:день|вечер)|ого\s+дня)|хай|салют)$"
+)
+GREETING_TEXT = "Здравствуйте! Я ИИ-помощник СберБизнес. Чем могу вам помочь?"
 ALL_TIME_PHRASES = {"искать за все время", "найди за все время", "за все время", "поищи за все время"}
 OTHER_CP_PHRASES = {"выбрать другого контрагента", "другого контрагента", "другой контрагент"}
 
@@ -920,6 +924,9 @@ class BankAgent:
         if by_rules is not None and is_scheduled_list(by_rules):
             return by_rules, "rules"
 
+        if GREETING_RE.fullmatch(plain) and not (state.partial is not None and state.awaiting == "purpose"):
+            return Intent(type=IntentType.UNKNOWN, source="greeting"), "rules"
+
         # Тема не про банк (не по теме / налоги-право) и правила не узнали команду: сразу консультанту,
         # без LLM-разбора (иначе модель принимает «закажи пиццу» за платёж).
         if classify_scope(message) in ("off_topic", "tax_legal") and (
@@ -1013,6 +1020,13 @@ class BankAgent:
             return self._find_payment(state, bank, ctx, intent, trace)
         if kind == IntentType.BALANCE:
             return self._balance(state, bank, intent, trace)
+        if kind == IntentType.UNKNOWN and intent.source == "greeting":
+            trace.add(StepKind.DECISION, "Поприветствовал пользователя", "Ответ по шаблону приветствия.", Basis.FACT)
+            return AgentResponse(
+                kind=ResponseKind.ANSWER,
+                text=GREETING_TEXT,
+                suggestions=list(CAPABILITY_EXAMPLES),
+            )
         if kind == IntentType.UNKNOWN and intent.source == "retry_empty":
             trace.add(
                 StepKind.CLARIFY,
