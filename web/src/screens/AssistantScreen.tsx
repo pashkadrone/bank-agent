@@ -430,7 +430,16 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
                 )}
               </div>
 
-              {m.response?.draft && <DraftCard draft={m.response.draft} decision={chat.decisions[m.id]} />}
+              {m.response?.draft && (
+                <DraftCard
+                  draft={m.response.draft}
+                  decision={chat.decisions[m.id]}
+                  isActivePending={
+                    chat.pendingDraft?.messageId === m.id ||
+                    chat.pendingOtp?.messageId === m.id
+                  }
+                />
+              )}
 
               {trace.length > 0 && <TraceView trace={trace} />}
 
@@ -560,6 +569,12 @@ export function AssistantScreen({ chat, client, onBack, onNavigate }: Props) {
         onNewChat={() => {
           chat.newChat()
           setDrawerOpen(false)
+        }}
+        onDeleteChat={(threadId) => {
+          chat.deleteChat(threadId)
+        }}
+        onClearChats={() => {
+          chat.clearChats()
         }}
         onNavigate={(tab) => {
           setDrawerOpen(false)
