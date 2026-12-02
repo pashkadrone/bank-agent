@@ -15,6 +15,7 @@ from agent.intents import (
     normalize_amount,
     normalize_period,
 )
+from agent.scope import has_money_context, has_off_marker
 
 # ---------- Контрагент ----------
 
@@ -121,7 +122,21 @@ _EXPLAIN_RE = re.compile(
     r"почему ты|почему так|почему это|^\W*почему\W*$|объясни(?:\s+(?:почему|свое|своё|решение|это|ответ))?\W*$"
     r"|как ты решил|на каком основании|зачем ты"
 )
-_FORECAST_RE = re.compile(r"хватит|до конца месяца|прогноз|в минус")
+_FORECAST_RE = re.compile(r"хватит|до конца месяца|в минус")
+_FORECAST_WORD_RE = re.compile(r"прогноз")
+
+
+def _is_forecast(low: str) -> bool:
+    """B-31: «прогноз» — наш, если есть денежный контекст или фраза короткая и без чужих тем (рынок, курс, погода)."""
+    if _FORECAST_RE.search(low):
+        return True
+    if not _FORECAST_WORD_RE.search(low):
+        return False
+    if has_money_context(low):
+        return True
+    return not has_off_marker(low) and len(low.split()) <= 4  # «Сделай прогноз», «Покажи прогноз»
+
+
 _BALANCE_RE = re.compile(
     r"сколько (?:у меня )?денег(?! (?:нужно|надо|держать))|остат(?:ок|ки|ка)|баланс|сколько на счет"
 )
@@ -191,7 +206,7 @@ def _leftover_counterparty(rest: str) -> str | None:
 def _detect_type(low: str) -> IntentType | None:
     if _EXPLAIN_RE.search(low):
         return IntentType.EXPLAIN
-    if _FORECAST_RE.search(low):
+    if _is_forecast(low):
         return IntentType.FORECAST
     if _BALANCE_RE.search(low):
         return IntentType.BALANCE
