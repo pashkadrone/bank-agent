@@ -14,7 +14,6 @@ interface Props {
   clients: ClientInfo[]
   clientId: number
   onSelectClient: (clientId: number) => void
-  onOpenAssistant: () => void
 }
 
 const PROMO_CARDS = [
@@ -24,7 +23,7 @@ const PROMO_CARDS = [
   { id: 'card', title: 'Бизнес-карта', emoji: '💳', theme: 'promo-ocean' },
 ]
 
-export function HomeScreen({ client, clients, clientId, onSelectClient, onOpenAssistant }: Props) {
+export function HomeScreen({ client, clients, clientId, onSelectClient }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [opsTab, setOpsTab] = useState<OpsTab>('all')
   const [docs, setDocs] = useState<DocumentSummary[]>([])
@@ -266,14 +265,6 @@ export function HomeScreen({ client, clients, clientId, onSelectClient, onOpenAs
           )}
         </section>
       </div>
-
-      {/* Плавающая круглая кнопка чата с подписью-подсказкой «AI-помощник» */}
-      <button type="button" className="fab-assistant" onClick={onOpenAssistant} aria-label="Открыть AI-помощник">
-        <span className="fab-assistant-pill">AI-помощник</span>
-        <span className="fab-assistant-circle" aria-hidden="true">
-          💬
-        </span>
-      </button>
 
       <ClientSheet
         open={sheetOpen}
